@@ -216,10 +216,10 @@ Teller Queue Wait Time Statistics
      min = 0.0
      max = 13.682072874822325
        n = 100
-    mean = 3.081037562281925
-variance = 12.191376925548614
-  stddev = 3.491615231601073
-Mean queue length: 0.7471876611819555
+    mean = 3.0810375622819244
+variance = 12.19137692554862
+  stddev = 3.491615231601074
+Mean queue length: 0.7471876611819556
 ```
 
 Each resource keeps statistics in four variables:

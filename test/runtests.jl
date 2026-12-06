@@ -464,6 +464,21 @@ end
         @test after isa ArgumentError && occursin("has terminated", after.msg)
         @test RUN == ["5.0: sleeper wakes"]      # ran once, at its first time
         @test p.state === :terminated
+        @test p.scheduled_in === nothing         # off the list once it ran
+
+        # Being on another simulation's list doesn't count. (Interrupting takes
+        # a process off the list: "resume continues for the time remaining"
+        # resumes one, which would fail if it didn't.)
+        listed = @simulation begin
+            j = longjob()
+            @schedule at 0.0 j
+            on_list = j.scheduled_in === SimEngine.current_simulation
+            elsewhere = @simulation begin                  # a nested simulation
+                attempt(() -> @schedule at 0.0 j) === nothing
+            end
+            (on_list, elsewhere)
+        end
+        @test listed == (true, true)
 
         # A finished process that reaches the run loop anyway is an error,
         # not a hang
@@ -576,6 +591,35 @@ end
         foreach(x -> SimEngine.update!(t, x), (2.0, 3.0, 4.0))
         @test SimEngine.variance(t) == 1.25
         @test isnan(SimEngine.variance(SimEngine.TalliedStats{Float64}()))
+    end
+
+    @testset "statistics stay accurate for large values" begin
+        # Sums of values and of squares gave a variance of 0.0 here
+        big = SimEngine.TalliedStats{Float64}()
+        foreach(x -> SimEngine.update!(big, x), (1e9 + 1, 1e9 + 2, 1e9 + 3))
+        @test big.mean == 1e9 + 2
+        @test big.variance ≈ 2 / 3
+        @test big.sum == 3e9 + 6
+
+        # Integers are converted first, so squaring them can't overflow
+        ints = SimEngine.TalliedStats{Int}()
+        foreach(x -> SimEngine.update!(ints, x), (4_000_000_000, 4_000_000_002))
+        @test ints.mean == 4_000_000_001
+        @test ints.variance == 1.0
+
+        # Time-weighted: 1e9 for 3 time units, 1e9 + 4 for 1
+        acc = SimEngine.AccumulatedStats{Float64}(1e9)
+        SimEngine.update!(acc, 1e9, 3.0)
+        SimEngine.update!(acc, 1e9 + 4, 1.0)
+        @test acc.n == 4.0
+        @test acc.mean == 1e9 + 1
+        @test acc.variance ≈ 3.0                 # (3*1 + 1*9) / 4
+        @test acc.sum == 4e9 + 4
+
+        # A zero weight changes nothing but min and max
+        SimEngine.update!(acc, 5.0, 0.0)
+        @test (acc.n, acc.mean, acc.min) == (4.0, 1e9 + 1, 5.0)
+        @test isnan(SimEngine.AccumulatedStats{Float64}().mean)
     end
 
     @testset "Resource serves processes in arrival order" begin
