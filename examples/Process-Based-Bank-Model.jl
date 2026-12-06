@@ -2,7 +2,6 @@
 
 using SimEngine
 using Plots         # enables SimEngine's plot_history
-#SimEngine.greet()
 
 using Distributions: Exponential, Uniform
 using Random
@@ -11,6 +10,7 @@ const N_TELLERS = 2
 const MEAN_INTERARRIVAL_TIME = 4.0
 const MIN_SERVICE_TIME = 2.0
 const MAX_SERVICE_TIME = 10.0
+const SEED = 42                # same results every run; change it for others
 
 tellers = nothing
 
@@ -38,8 +38,9 @@ end
 "Run the simulation for n customers."
 function run_simulation(n::Integer)
     @assert n > 0
+    Random.seed!(SEED)
     println("SimEngine.jl Process-Based Discrete-Event Simulation Example")
-    println("$N_TELLERS Teller, Single Queue Bank Model")
+    println("$N_TELLERS-Teller, Single-Queue Bank Model")
     println("  Inter-arrival time = Exponential($MEAN_INTERARRIVAL_TIME)")
     println("  Service time = Uniform($MIN_SERVICE_TIME, $MAX_SERVICE_TIME)")
     println("  Number of customers = $n")
