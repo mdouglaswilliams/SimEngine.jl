@@ -102,8 +102,9 @@ time, after anything already due now.
 
 Inside a process you can also `suspend()` it. From elsewhere,
 `notice = interrupt(process)` stops a working process, and
-`resume(process, notice)` later continues it for the time it had left. `request(resource)` and `release(resource)` are the
-pieces `@with_resource` is built from.
+`resume(process, notice)` later continues it for the time it had left
+(`notice.time`, which you can change first). `request(resource)` and
+`release(resource)` are the pieces `@with_resource` is built from.
 
 ## Statistics
 
@@ -198,10 +199,14 @@ experimental message passing between processes (`SimEngine.@send`,
 
 ## Examples
 
-[examples/Process-Based-Bank-Model.jl](examples/Process-Based-Bank-Model.jl)
-is the bank model above with Distributions.jl for the random times and plots
-of the results. It needs Distributions and Plots, which you can add to a
-temporary environment from the repository's root folder:
+| Example | What it shows |
+|---|---|
+| [Process-Based-Bank-Model.jl](examples/Process-Based-Bank-Model.jl) | The bank model above, with Distributions.jl for the random times and plots of the results |
+| [Event-Based-Bank-Model.jl](examples/Event-Based-Bank-Model.jl) | The same bank written with events only: arrivals, services and departures, with tellers and a FIFO queue managed by hand |
+| [Harbor-Model.jl](examples/Harbor-Model.jl) | Ships sharing two cranes at a dock: a ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved. Tracing is on, so it prints each process state change before the report |
+
+The examples need Distributions and Plots, which you can add to a temporary
+environment from the repository's root folder:
 
 ```julia
 julia> ]
