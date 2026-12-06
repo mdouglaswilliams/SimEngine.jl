@@ -551,4 +551,74 @@ end
         @test FifoQueue === Queue
         @test FifoQueue{Int}() isa Queue{Int}
     end
+
+    @testset "exports" begin
+        expected = Set(Symbol.([
+            "@event", "@process", "@schedule", "@simulation", "@with_resource",
+            "Event", "Process", "Simulation",
+            "start_simulation", "stop_simulation", "current_time",
+            "current_trace", "current_trace!",
+            "work", "suspend", "interrupt", "resume",
+            "Resource", "request", "release",
+            "Variable", "increment!", "decrement!", "print_stats",
+            "plot_history"]))
+        exported = Set(filter(!=(:SimEngine), names(SimEngine)))
+        @test exported == expected
+
+        # A fresh module that uses SimEngine (and, implicitly, Base) sees every
+        # exported name unambiguously, and Base's wait and schedule unchanged
+        m = Module(:ExportCheck)
+        Core.eval(m, :(using SimEngine))
+        for name in expected
+            @test Core.eval(m, name) === getfield(SimEngine, name)
+        end
+        @test Core.eval(m, :wait) === Base.wait
+        @test Core.eval(m, :schedule) === Base.schedule
+        @test !isdefined(m, :mean)           # left to Statistics.jl
+    end
+
+    @testset "plot_history without Plots explains how to enable it" begin
+        # Plots is loaded only at the end of this file
+        @test Base.get_extension(SimEngine, :SimEnginePlotsExt) === nothing
+        v = Variable(1.0; history = true)
+        err = try
+            plot_history(v)
+        catch e
+            e
+        end
+        @test err isa ErrorException
+        @test occursin("using Plots", err.msg)
+        @test plot_history(Variable(1.0)) === nothing    # no history: no-op
+    end
+end
+
+# Plotting through the Plots extension. Plots is loaded here, after the tests
+# above, and GR runs headless so no plot window opens.
+ENV["GKSwstype"] = "100"
+using Plots
+
+@testset "plot_history with Plots" begin
+    @test Base.get_extension(SimEngine, :SimEnginePlotsExt) !== nothing
+    mktempdir() do dir
+        acc = Variable(0.0; history = true)  # accumulated: a step plot
+        @simulation begin
+            @schedule at 0.0 stepper(acc)
+            start_simulation()
+        end
+        file = joinpath(dir, "accumulated.png")
+        @test plot_history(acc; file = file, title = "Steps") === nothing
+        @test isfile(file)
+
+        ints = Variable(1; data = :tally, history = true)  # bar per value
+        foreach(x -> ints.value = x, (2, 2, 3))
+        file = joinpath(dir, "tallied-ints.png")
+        @test plot_history(ints; file = file) === nothing
+        @test isfile(file)
+
+        reals = Variable(0.5; data = :tally, history = true)  # histogram
+        foreach(x -> reals.value = x, (1.5, 2.5, 2.5))
+        file = joinpath(dir, "tallied-reals.png")
+        @test plot_history(reals; file = file) === nothing
+        @test isfile(file)
+    end
 end
