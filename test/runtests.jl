@@ -624,7 +624,8 @@ end
             "work", "suspend", "interrupt", "resume",
             "Resource", "request", "release",
             "Variable", "increment!", "decrement!", "print_stats",
-            "plot_history"]))
+            "plot_history",
+            "greet"]))
         exported = Set(filter(!=(:SimEngine), names(SimEngine)))
         @test exported == expected
 
