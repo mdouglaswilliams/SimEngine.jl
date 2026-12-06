@@ -1,5 +1,14 @@
-# Licensed under the MIT License. See LICENSE.md file in the project root for
-# full license information.
+#  ____  _           _____             _               _ _   |  Julia Simulation Engine
+# / ___|(_)_ __ ___ | ____|_ __   __ _(_)_ __   ___   (_) |  |
+# \___ \| | '_ ` _ \|  _| | '_ \ / _` | | '_ \ / _ \  | | |  |  M. Douglas Williams
+#  ___) | | | | | | | |___| | | | (_| | | | | |  __/_ | | |  |  and other contributors
+# |____/|_|_| |_| |_|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|  |
+#                                |___/              |__/     |
+#
+# A hybrid discrete-event and continuous simulation engine and language in Julia.
+#
+# Licensed under the MIT License. See LICENSE.md file in the project root for full license
+# information.
 
 "Source of insertion numbers for notices; see [`Notice`](@ref)."
 const NOTICE_COUNTER = Threads.Atomic{UInt64}(0)

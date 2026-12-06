@@ -1,4 +1,4 @@
-# SimLynx.jl Harbor Model
+# SimEngine.jl Harbor Model
 
 using SimEngine
 # Not exported: the queues, the process store, and notices
@@ -6,7 +6,6 @@ using SimEngine: Queue, FifoQueue, enqueue!, dequeue!, add!, remove!
 using SimEngine: current_process, current_process_store, current_process_store!,
                  process_store, process_store!, Notice
 using Plots         # enables SimEngine's plot_history
-# SimEngine.greet()
 
 using Distributions: Exponential, Uniform
 using Random
@@ -14,6 +13,7 @@ using Random
 const MEAN_INTERARRIVAL_TIME = 4.0 / 3.0 # days
 const MIN_UNLOADING_TIME = 1.0 # days
 const MAX_UNLOADING_TIME = 2.5 # days
+const SEED = 42 # same results every run; change it for others
 
 cycle_time = nothing
 
@@ -91,9 +91,9 @@ end
 
 @event stop_sim() begin
     println("Harbor Model - report after $(current_time()) days - $(cycle_time.stats.n) ships unloaded")
-    println("Minimum unload time was $(cycle_time.stats.min)")
-    println("Maximum unload time was $(cycle_time.stats.max)")
-    println("Average unload time was $(cycle_time.stats.mean)")
+    println("Minimum time in harbor (waiting and unloading) was $(cycle_time.stats.min)")
+    println("Maximum time in harbor was $(cycle_time.stats.max)")
+    println("Average time in harbor was $(cycle_time.stats.mean)")
     println("Average queue of ships waiting to be unloaded was $(queue.n.stats.mean)")
     println("Maximum queue of ships waiting to be unloaded was $(queue.n.stats.max)")
     plot_history(queue.n, title="Queue of Ships History")
@@ -101,8 +101,9 @@ end
 end
 
 function run_simulation()
+    Random.seed!(SEED)
     @simulation begin
-        current_trace!(true)
+        # current_trace!(true)
         global cycle_time = Variable{Float64}(data=:tally)
         global dock = Queue{Process}()
         global queue = FifoQueue{Process}()
