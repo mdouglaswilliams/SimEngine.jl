@@ -1,29 +1,52 @@
-# SimEngine
+# SimEngine.jl
 
 [![CI](https://github.com/mdouglaswilliams/SimEngine.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/mdouglaswilliams/SimEngine.jl/actions/workflows/CI.yml)
 
-SimEngine is a Julia package for discrete-event simulation. You describe a
-model with **events** (things that happen at an instant) and **processes**
-(entities with a life cycle, written as ordinary sequential code), schedule
-them on a simulated clock, and let **resources** and **variables** collect
-statistics such as queue lengths and waiting times as the simulation runs.
+SimEngine is a Julia package for discrete-event simulation. You build a model
+from **events**, which happen at an instant, and **processes**, which run over
+time and are written as ordinary sequential code. You schedule them on a
+simulated clock, and **resources** and **variables** collect statistics such
+as queue lengths and waiting times as the simulation runs.
 
-SimEngine is in early development: the API may change, and it is not yet in
-the Julia General registry.
+SimEngine is in early development. The API may change, and the package isn't
+in the Julia General registry yet.
+
+## Contents
+
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Scheduling](#scheduling)
+- [Processes](#processes)
+- [Resources](#resources)
+- [Statistics](#statistics)
+- [Plotting](#plotting)
+- [Stopping a simulation](#stopping-a-simulation)
+- [Tracing](#tracing)
+- [API](#api)
+- [Examples](#examples)
+- [Development](#development)
 
 ## Installation
 
-SimEngine needs Julia 1.10 or later. Install it from GitHub:
+SimEngine needs Julia 1.10 or later. Install it from GitHub in the package
+REPL, which you open by typing `]`:
 
 ```julia
-julia> ]
 pkg> add https://github.com/mdouglaswilliams/SimEngine.jl
+```
+
+To check it, load it and print its banner, which shows the SimEngine and Julia
+versions:
+
+```julia
+using SimEngine
+greet()
 ```
 
 ## Quick start
 
-An **event** runs its body at a scheduled time. `@schedule at t` schedules for
-an absolute time, `@schedule in dt` for a time relative to now:
+An event is a function defined with `@event`. Calling it creates the event
+without running it, and `@schedule` sets the time it runs:
 
 ```julia
 using SimEngine
@@ -44,31 +67,30 @@ end
 2.5: Bob arrives
 ```
 
-`@simulation` runs its body in a fresh simulation and returns its value, and
-`start_simulation()` runs events in time order until there are none left or
-the simulation is stopped.
+`@simulation` runs its body in a new simulation, with the clock at 0, and
+returns the body's value. `start_simulation()` runs everything scheduled, in
+time order, until nothing is left or the simulation is stopped.
 
-## Stopping a simulation
+## Scheduling
 
-`stop_simulation(status)` stops the simulation at once, from an event or a
-process: the rest of that event or process doesn't run, and neither does
-anything still scheduled. `start_simulation()` returns the status, which is
-`nothing` if you give none or the run ends on its own:
+| | Runs the event or process |
+|---|---|
+| `@schedule at t f(...)` | at time `t` |
+| `@schedule in dt f(...)` | `dt` time units from now |
+| `@schedule now f(...)` | now, after everything already due now |
+| `@schedule immediate f(...)` | now, before everything already due now |
+
+Things scheduled for the same time run in the order they were scheduled.
+Events can schedule other events, so a model can keep itself going:
 
 ```julia
 @event tick(i) begin
     println(current_time(), ": tick ", i)
-    @schedule in 1.0 tick(i + 1)
+    i < 3 && @schedule in 1.0 tick(i + 1)
 end
 
-@event deadline() begin
-    println(current_time(), ": out of time")
-    stop_simulation(false)
-end
-
-status = @simulation begin
+@simulation begin
     @schedule at 0.0 tick(1)
-    @schedule at 2.5 deadline()
     start_simulation()
 end
 ```
@@ -77,24 +99,85 @@ end
 0.0: tick 1
 1.0: tick 2
 2.0: tick 3
-2.5: out of time
 ```
 
-Here `status` is `false`. `SimEngine.succeed()` and `SimEngine.fail()` are
-short for `stop_simulation(true)` and `stop_simulation(false)`. A process that
-stops the simulation is terminated.
+## Processes
 
-## Processes and resources
+A process is a function defined with `@process`. Its body runs over simulated
+time: `work(dt)` lets `dt` time units pass before the next line runs.
 
-A **process** is a function whose body runs over simulated time: `work(dt)`
-lets `dt` time units pass. A **resource** has a fixed number of units;
-`@with_resource` waits for a unit, runs its body, and releases the unit, with
-waiting processes served in arrival order.
+```julia
+@process job(name, d) begin
+    println(current_time(), ": ", name, " starts")
+    work(d)
+    println(current_time(), ": ", name, " finishes")
+end
+
+@simulation begin
+    @schedule at 0.0 job("A", 3.0)
+    @schedule at 1.0 job("B", 1.0)
+    start_simulation()
+end
+```
+
+```
+0.0: A starts
+1.0: B starts
+2.0: B finishes
+3.0: A finishes
+```
+
+You can also stop and restart a process from outside it:
+
+- `notice = interrupt(p)` takes a working process `p` off the clock. It returns
+  a notice whose `time` is the time `p` still had left to work.
+- `resume(p, notice)` puts it back, to finish `notice.time` from now. You can
+  change `notice.time` first, for example when the process speeds up.
+- Inside a process, `suspend()` waits until something else schedules the
+  process again, for example with `@schedule now p`.
+
+```julia
+@process long_job() begin
+    work(10.0)
+    println(current_time(), ": done")
+end
+
+@event pause(p) begin
+    notice = interrupt(p)
+    println(current_time(), ": paused with ", notice.time, " left")
+    @schedule in 3.0 restart(p, notice)
+end
+
+@event restart(p, notice) begin
+    println(current_time(), ": restarted")
+    resume(p, notice)
+end
+
+@simulation begin
+    p = long_job()
+    @schedule at 0.0 p
+    @schedule at 4.0 pause(p)
+    start_simulation()
+end
+```
+
+```
+4.0: paused with 6.0 left
+7.0: restarted
+13.0: done
+```
+
+## Resources
+
+A resource has a fixed number of units, such as tellers in a bank.
+`@with_resource r begin ... end` waits for a unit of `r`, runs its body and then
+releases the unit. Processes that are waiting are served in the order they
+asked. `request(r)` and `release(r)` are the two halves, if you need them
+separately.
 
 Here is a bank with two tellers and 100 customers:
 
 ```julia
-using SimEngine
 using Random
 Random.seed!(42)
 
@@ -132,25 +215,17 @@ variance = 12.191376925548614
 Mean queue length: 0.7471876611819555
 ```
 
-Calling a process or event function, like `customer(i, tellers)`, only creates
-it; `@schedule` decides when it runs. `@schedule now` runs it at the current
-time, after anything already due now.
+Each resource keeps statistics in four variables:
 
-Inside a process you can also `suspend()` it. From elsewhere,
-`notice = interrupt(process)` stops a working process, and
-`resume(process, notice)` later continues it for the time it had left
-(`notice.time`, which you can change first). `request(resource)` and
-`release(resource)` are the pieces `@with_resource` is built from.
+- `available`, `allocated` and `queue_length` are weighted by time;
+- `wait` records one waiting time for each request.
 
 ## Statistics
 
-A `Variable` holds a value and keeps statistics, and optionally a history, of
-it over time. Each `Resource` keeps its statistics in variables: `available`,
-`allocated` and `queue_length` (time-weighted) and `wait` (one observation per
-request).
+A `Variable` holds a value and keeps statistics on it as it changes:
 
 ```julia
-in_bank = Variable(0)                # time-weighted statistics by default
+in_bank = Variable(0)                 # weighted by time
 
 @process visitor(d) begin
     increment!(in_bank, 1)
@@ -164,57 +239,115 @@ end
     start_simulation()
 end
 
-in_bank.stats.mean                   # 5 visitor-time-units over 4 time units
+in_bank.stats.mean                    # 5 visitor-time-units over 4 time units
 ```
 
 ```
 1.25
 ```
 
-- `Variable(x)` is time-weighted (`data = :accumulate`, e.g. a queue length);
-  `Variable(x; data = :tally)` records one observation per assignment (e.g.
-  waiting times). Add `history = true` to keep every value.
-- `v.stats.mean`, `.variance`, `.stddev`, `.min`, `.max` and `.n` read the
-  statistics, also after the simulation has ended. `print_stats(v)` prints
-  them.
-- Set the value with `v.value = x`, `increment!(v, dx)` or
-  `decrement!(v, dx)`.
+- `Variable(x)` weights each value by how long it lasts, as for a queue length.
+- `Variable(x; data = :tally)` records each value once, as for waiting times.
+- Add `history = true` to keep every value, for plotting.
+- Set the value with `v.value = x`, `increment!(v, dx)` or `decrement!(v, dx)`.
+- Read the statistics with `v.stats.mean`, `.variance`, `.stddev`, `.min`,
+  `.max` and `.n`, during or after the simulation, or print them all with
+  `print_stats(v)`. For time-weighted variables, `n` is the time covered.
 
 ## Plotting
 
-`plot_history(v)` plots a variable's history: a step plot over time for
-time-weighted data, a histogram for tallied data. It is provided by a package
-extension, so SimEngine itself doesn't depend on Plots.jl. Load Plots to
-enable it:
+`plot_history(v)` plots a variable's history. Time-weighted values are shown
+as a step plot over time, and tallied values as a histogram. Plotting comes
+from a package extension, so SimEngine doesn't depend on Plots.jl. Load Plots
+to turn it on:
 
 ```julia
-using SimEngine
 using Plots
 
-plot_history(tellers.queue_length; title = "Queue Length", file = "queue.png")
-```
+queue = Variable(0; history = true)
 
-## Tracing
-
-Turn on tracing to print each process state change with the time:
-
-```julia
-@process worker(name) begin
-    work(1.5)
+@process arrival(d) begin
+    increment!(queue, 1)
+    work(d)
+    decrement!(queue, 1)
 end
 
 @simulation begin
-    current_trace!(true)
-    @schedule at 0.0 worker("A")
+    for (t, d) in ((0.0, 4.0), (1.0, 2.0), (2.0, 3.0))
+        @schedule at t arrival(d)
+    end
+    start_simulation()
+end
+
+plot_history(queue; title = "Queue Length", file = "queue.png")
+```
+
+```
+Displaying Queue Length plot
+Writing Queue Length plot to file "queue.png"
+```
+
+`plot_history` always displays the plot, and the `file` keyword also saves it
+to a file.
+
+## Stopping a simulation
+
+`stop_simulation(status)` stops the simulation at once, from an event or a
+process. The rest of that event or process doesn't run, and neither does
+anything still scheduled. `start_simulation()` returns the status, which is
+`nothing` if you give none or if the run ends on its own:
+
+```julia
+@event clock(i) begin
+    println(current_time(), ": tick ", i)
+    @schedule in 1.0 clock(i + 1)
+end
+
+@event deadline() begin
+    println(current_time(), ": out of time")
+    stop_simulation(false)
+end
+
+status = @simulation begin
+    @schedule at 0.0 clock(1)
+    @schedule at 2.5 deadline()
     start_simulation()
 end
 ```
 
 ```
-    0.000: Process worker(A) [active]
-    0.000: Process worker(A) [working]
-    1.500: Process worker(A) [active]
-    1.500: Process worker(A) [terminated]
+0.0: tick 1
+1.0: tick 2
+2.0: tick 3
+2.5: out of time
+```
+
+Here `status` is `false`. `SimEngine.succeed()` and `SimEngine.fail()` are
+short for `stop_simulation(true)` and `stop_simulation(false)`. A process that
+stops the simulation ends there.
+
+## Tracing
+
+Turn on tracing to print every event as it runs and every change in a
+process's state, with the time:
+
+```julia
+@process worker() begin
+    work(1.5)
+end
+
+@simulation begin
+    current_trace!(true)
+    @schedule at 0.0 worker()
+    start_simulation()
+end
+```
+
+```
+    0.000: Process worker() [active]
+    0.000: Process worker() [working]
+    1.500: Process worker() [active]
+    1.500: Process worker() [terminated]
 ```
 
 ## API
@@ -226,46 +359,60 @@ end
 | Process control | `work`, `suspend`, `interrupt`, `resume` |
 | Resources | `Resource`, `request`, `release` |
 | Statistics | `Variable`, `increment!`, `decrement!`, `print_stats`, `plot_history` |
-| Information | `greet` (prints a banner with the SimEngine and Julia versions) |
+| Information | `greet` |
 
-Everything else is reachable as `SimEngine.name` but may change. That includes
-FIFO and LIFO queues (`SimEngine.Queue`, `SimEngine.LifoQueue`), which aren't
-exported because their names clash with DataStructures.jl, and the
-experimental message passing between processes (`SimEngine.@send`,
-`SimEngine.@accept`), which isn't ready for use yet.
+Everything else is reachable as `SimEngine.name`, but may change without
+notice. That includes:
+
+- the FIFO and LIFO queues, `SimEngine.Queue` and `SimEngine.LifoQueue`. They
+  aren't exported because their names clash with DataStructures.jl.
+- `SimEngine.succeed` and `SimEngine.fail`.
+- `SimEngine.current_process` and the process store, which lets a process keep
+  its own data. The harbor example uses both.
+- message passing between processes, `SimEngine.@send` and
+  `SimEngine.@accept`, which isn't ready for use yet.
 
 ## Examples
 
 | Example | What it shows |
 |---|---|
-| [Process-Based-Bank-Model.jl](examples/Process-Based-Bank-Model.jl) | The bank model above, with Distributions.jl for the random times and plots of the results |
-| [Event-Based-Bank-Model.jl](examples/Event-Based-Bank-Model.jl) | The same bank written with events only: arrivals, services and departures, with tellers and a FIFO queue managed by hand |
+| [Process-Based-Bank-Model.jl](examples/Process-Based-Bank-Model.jl) | The bank above, with Distributions.jl for the random times and plots of the results |
+| [Event-Based-Bank-Model.jl](examples/Event-Based-Bank-Model.jl) | The same bank written with events only: arrivals, services and departures, with the tellers and a FIFO queue managed by hand |
 | [Mixed-Bank-Model.jl](examples/Mixed-Bank-Model.jl) | The same bank with events for the arrivals and processes for the customers, who use a `Resource` for the tellers |
-| [Harbor-Model.jl](examples/Harbor-Model.jl) | Ships sharing two cranes at a dock: a ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
+| [Harbor-Model.jl](examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
 
-The examples need Distributions and Plots, which you can add to a temporary
-environment from the repository's root folder:
+Each example is seeded, so it gives the same results every run. The examples
+need Distributions and Plots. To run one, open Julia in the repository's root
+folder and set up a temporary environment in the package REPL:
 
 ```julia
-julia> ]
 pkg> activate --temp
 pkg> dev .
 pkg> add Distributions Plots
-julia> include("examples/Process-Based-Bank-Model.jl")
+```
+
+Then press Backspace to return to the Julia prompt and run the example:
+
+```julia
+include("examples/Process-Based-Bank-Model.jl")
 ```
 
 ## Development
 
-Run the tests from the repository's root folder:
+Run the tests from the repository's root folder, in the package REPL:
 
 ```julia
-julia> ]
 pkg> activate .
 pkg> test
 ```
 
 The tests include plotting, so the first run installs Plots. CI runs them on
 Julia 1.10 and the latest release for every pull request.
+
+Julia loads a package once per session, so changes to SimEngine's source don't
+show up in a session that has already loaded it. Load
+[Revise.jl](https://github.com/timholy/Revise.jl) first, with `using Revise`,
+to pick up changes as you make them. Otherwise, restart Julia.
 
 ## License
 
