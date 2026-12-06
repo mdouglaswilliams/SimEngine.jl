@@ -68,6 +68,21 @@ end
     SimEngine.resume(target, n)
 end
 
+# Processes for the Variable tests below
+using SimEngine: Variable
+@process stepper(v) begin              # v is 0 for t in [0, 5), 10 for [5, 10)
+    work(5.0)
+    v.value = 10.0
+    work(5.0)
+end
+@process latecreator(out) begin        # created at t=10 at 100, 0 from t=12
+    work(10.0)
+    u = Variable(100.0)
+    work(2.0)
+    u.value = 0.0
+    out[] = u
+end
+
 @testset "SimEngine.jl" begin
     @testset "Event" begin
         e = Event("manual", () -> 42)
@@ -349,5 +364,72 @@ end
         @test n2.time == 7.0
         @test other.now_event_list == [n2, n1]
         @test isempty(own_list)
+    end
+
+    @testset "Variable takes its type from the value" begin
+        @test Variable(5) isa Variable{Int}
+        @test Variable(2.5) isa Variable{Float64}
+        @test Variable(5; data = :tally).value == 5
+    end
+
+    @testset "Variable without a value can keep history" begin
+        v = Variable{Float64}(; history = true)
+        @test v.value == 0.0
+        @test v.history.data == [0.0]
+    end
+
+    @testset "Variable statistics can be read after the simulation" begin
+        v = Variable(0.0)
+        @simulation begin
+            @schedule at 0.0 stepper(v)
+            start_simulation()
+        end
+        @test v.stats.n == 10.0             # brought up to the final time
+        @test v.stats.mean == 5.0
+        @test (v.stats.min, v.stats.max) == (0.0, 10.0)
+    end
+
+    @testset "Variable works outside a simulation" begin
+        v = Variable(1.0; data = :tally)
+        v.value = 3.0
+        @test v.stats.n == 2
+        @test v.stats.mean == 2.0
+    end
+
+    @testset "Variable records values of any type, converted" begin
+        w = Variable(0.0; data = :tally)
+        w.value = 2.0
+        w.value = 4                          # an Int, converted to 4.0
+        @test w.value === 4.0
+        @test w.stats.n == 3
+        @test w.stats.sum == 6.0
+        n = Variable(1; data = :tally)
+        @test_throws InexactError n.value = 2.5
+        @test n.stats.n == 1                 # nothing recorded
+        @test_throws ArgumentError w.history = nothing
+    end
+
+    @testset "Variable created mid-run counts from its creation" begin
+        out = Ref{Any}(nothing)
+        @simulation begin
+            @schedule at 0.0 latecreator(out)
+            start_simulation()
+        end
+        u = out[]
+        @test u.prev_update == 12.0
+        @test u.stats.n == 2.0               # t in [10, 12), not [0, 12)
+        @test u.stats.mean == 100.0
+    end
+
+    @testset "variance is never negative" begin
+        st = SimEngine.TalliedStats{Float64}(0.1)
+        SimEngine.update!(st, 0.1)
+        SimEngine.update!(st, 0.1)           # rounds to a negative variance
+        @test SimEngine.variance(st) == 0.0
+        @test SimEngine.stddev(st) == 0.0
+        t = SimEngine.TalliedStats{Float64}(1.0)
+        foreach(x -> SimEngine.update!(t, x), (2.0, 3.0, 4.0))
+        @test SimEngine.variance(t) == 1.25
+        @test isnan(SimEngine.variance(SimEngine.TalliedStats{Float64}()))
     end
 end

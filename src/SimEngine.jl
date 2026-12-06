@@ -33,6 +33,8 @@ include("Process.jl")
 
 include("Simulation.jl")
 include("Control.jl")
+include("Rendezvous.jl")
+include("Variable.jl")
 
 "Helper function to initialize random seeds."
 function seed(int::Integer...)::Array{UInt32, 1}
