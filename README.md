@@ -1,6 +1,10 @@
 # SimEngine.jl
 
+[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://mdouglaswilliams.github.io/SimEngine.jl/dev/)
 [![CI](https://github.com/mdouglaswilliams/SimEngine.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/mdouglaswilliams/SimEngine.jl/actions/workflows/CI.yml)
+[![Documentation](https://github.com/mdouglaswilliams/SimEngine.jl/actions/workflows/Documentation.yml/badge.svg)](https://github.com/mdouglaswilliams/SimEngine.jl/actions/workflows/Documentation.yml)
+[![Julia 1.10+](https://img.shields.io/badge/julia-1.10%2B-9558B2.svg)](https://julialang.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE.md)
 
 SimEngine is a Julia package for discrete-event simulation. You build a model
 from **events**, which happen at an instant, and **processes**, which run over
@@ -10,6 +14,9 @@ as queue lengths and waiting times as the simulation runs.
 
 SimEngine is in early development. The API may change, and the package isn't
 in the Julia General registry yet.
+
+The [documentation](https://mdouglaswilliams.github.io/SimEngine.jl/dev/) has a
+full manual and an API reference. This README is a shorter tour.
 
 ## Contents
 
