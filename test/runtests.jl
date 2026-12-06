@@ -297,54 +297,57 @@ end
     @testset "@schedule now and immediate evaluate their expression once" begin
         count = Ref(0)
         make() = (count[] += 1; ping(count[]))
-        @simulation begin
+        # Note: @test results inside a @simulation body run in another task,
+        # and Julia 1.10 doesn't count them in the enclosing testset, so the
+        # simulation bodies below return values and the checks run outside.
+        list = @simulation begin
             @schedule now make()
             @schedule immediate make()
-            list = SimEngine.current_simulation.now_event_list
-            @test count[] == 2
-            @test length(list) == 2
-            @test list[1].element.name == "ping(2)"   # immediate goes first
-            @test list[2].element.name == "ping(1)"
+            copy(SimEngine.current_simulation.now_event_list)
         end
+        @test count[] == 2
+        @test length(list) == 2
+        @test list[1].element.name == "ping(2)"   # immediate goes first
+        @test list[2].element.name == "ping(1)"
     end
 
     @testset "work outside a process explains the error" begin
-        @simulation begin
-            err = try
+        err = @simulation begin
+            try
                 work(1.0)
             catch e
                 e
             end
-            @test err == ErrorException("work and wait must be called " *
-                                        "within a process")
         end
+        @test err == ErrorException("work and wait must be called " *
+                                    "within a process")
     end
 
     @testset "interrupting a process that isn't waiting explains the error" begin
-        @simulation begin
-            err = try
+        err = @simulation begin
+            try
                 SimEngine.interrupt(sleeper())
             catch e
                 e
             end
-            @test err isa ArgumentError
-            @test occursin("is not waiting on the future event list",
-                           err.msg)
         end
+        @test err isa ArgumentError
+        @test occursin("is not waiting on the future event list", err.msg)
     end
 
     @testset "schedule_now and schedule_immediate use the given simulation" begin
         other = Simulation()
         other.time = 7.0
-        @simulation begin                   # the current simulation is at 0
-            n1 = Notice(0.0, ping(1))
-            n2 = Notice(0.0, ping(2))
+        n1 = Notice(0.0, ping(1))
+        n2 = Notice(0.0, ping(2))
+        own_list = @simulation begin        # the current simulation is at 0
             SimEngine.schedule_now(other, n1)
             SimEngine.schedule_immediate(other, n2)
-            @test n1.time == 7.0
-            @test n2.time == 7.0
-            @test other.now_event_list == [n2, n1]
-            @test isempty(SimEngine.current_simulation.now_event_list)
+            copy(SimEngine.current_simulation.now_event_list)
         end
+        @test n1.time == 7.0
+        @test n2.time == 7.0
+        @test other.now_event_list == [n2, n1]
+        @test isempty(own_list)
     end
 end
