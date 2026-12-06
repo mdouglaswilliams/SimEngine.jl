@@ -39,6 +39,9 @@ Represents a process in a simulation.
 - `acceptors::Array{Acceptor, 1}`: the list of current acceptors for the process
 - `response::Any`: the response to a message send to a process
 - `storage::IdDict{Symbol, Any}`: an IdDict to store the process properties
+- `scheduled_in::Any`: the [`Simulation`](@ref) whose event list the process
+      is on, or `nothing`. It makes checking for a process scheduled twice
+      instant.
 
 # States
 - `:created`: the process has been created but is not yet running
@@ -58,6 +61,7 @@ mutable struct Process <: ActiveElement
     acceptors::Array{Acceptor, 1}
     response::Any
     storage::IdDict{Symbol, Any}
+    scheduled_in::Any               # a Simulation (defined later) or nothing
     function Process(form::String, task::Task)
         x = new(form,
                 :created,
@@ -67,6 +71,7 @@ mutable struct Process <: ActiveElement
         x.acceptors = Array{Acceptor, 1}(undef, 0)
         x.response = nothing
         x.storage = IdDict{Symbol, Any}()
+        x.scheduled_in = nothing
         return x
     end
 end

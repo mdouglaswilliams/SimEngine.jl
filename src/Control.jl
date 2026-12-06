@@ -35,12 +35,16 @@ of the simulation's event lists. Events can always be scheduled.
 function _check_schedulable(sim::Simulation, process::Process)
     process.state === :terminated &&
         throw(ArgumentError("$process has terminated, so it can't be scheduled again"))
-    scheduled = notice -> notice.element === process
-    (any(scheduled, sim.future_event_list) || any(scheduled, sim.now_event_list)) &&
+    process.scheduled_in === sim &&
         throw(ArgumentError("$process is already scheduled"))
     return nothing
 end
 _check_schedulable(::Simulation, _) = nothing     # events can be scheduled freely
+
+# Keep each process's scheduled_in up to date as its notice goes on or comes
+# off an event list of `sim` (nothing when it comes off). Events need nothing.
+_listed!(process::Process, sim) = (process.scheduled_in = sim; nothing)
+_listed!(_, _) = nothing
 
 """
     schedule(notice::Notice)
@@ -54,6 +58,7 @@ function schedule(sim::Simulation, notice::Notice)
     _check_schedulable(sim, notice.element)
     notice.time >= sim.time ||
         error("event time ($(notice.time)) less than simulation time ($(sim.time))")
+    _listed!(notice.element, sim)
     event_schedule(notice, sim.future_event_list)
 end
 
@@ -68,6 +73,7 @@ schedule_now(notice::Notice) = schedule_now(current_simulation, notice)
 function schedule_now(sim::Simulation, notice::Notice)
     _check_schedulable(sim, notice.element)
     notice.time = sim.time
+    _listed!(notice.element, sim)
     push!(sim.now_event_list, notice)
     return notice.element
 end
@@ -84,6 +90,7 @@ schedule_immediate(notice::Notice) = schedule_immediate(current_simulation, noti
 function schedule_immediate(sim::Simulation, notice::Notice)
     _check_schedulable(sim, notice.element)
     notice.time = sim.time
+    _listed!(notice.element, sim)
     pushfirst!(sim.now_event_list, notice)
     return notice.element
 end
@@ -251,6 +258,7 @@ function start_simulation()
         else
             break
         end
+        _listed!(current_simulation.notice.element, nothing)   # off the list
         # Update the simulation time
         current_simulation.time =
             current_simulation.notice.time
@@ -331,6 +339,7 @@ function interrupt(process::Process)
                             "list, so it can't be interrupted"))
     notice = current_simulation.future_event_list[ndx]
     deleteat!(current_simulation.future_event_list, ndx)
+    _listed!(process, nothing)
     notice.time -= current_time()
     process_state!(process, :interrupted)
     return notice
