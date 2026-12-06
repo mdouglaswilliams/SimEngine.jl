@@ -47,11 +47,39 @@ end
         c = Notice(2.5, nothing)
         @test a < b
         @test !(b < a)
-        @test !(b < c) && !(c < b)          # equal times: neither is less
         @test isless(a, b)
         @test sort([b, a]) == [a, b]
         @test minimum([b, c, a]) === a
+        @test SimEngine.islessorequal(a, b)
+        @test !SimEngine.islessorequal(b, a)
+        @test SimEngine.islessorequal(b, b)
+    end
+
+    @testset "Notice ties are first in, first out" begin
+        Notice = SimEngine.Notice
+        b = Notice(2.5, tick())
+        c = Notice(2.5, nothing)
+        @test c.seq > b.seq                 # insertion numbers increase
+        @test b < c && !(c < b)             # equal times: earlier one first
         @test SimEngine.islessorequal(b, c)
+        @test !SimEngine.islessorequal(c, b)
+
+        # Many notices at the same time come out in insertion order,
+        # whatever order they are sorted from.
+        same = [Notice(5.0, nothing) for _ in 1:20]
+        @test sort(reverse(same)) == same
+        @test minimum(reverse(same)) === first(same)
+
+        # Time still comes first: a later insertion at an earlier time wins.
+        late = Notice(1.0, nothing)
+        @test late < first(same)
+
+        # An explicit insertion number is used as given.
+        x = Notice(3.0, nothing, 7)
+        y = Notice(3.0, nothing, 3)
+        @test x.seq == 7
+        @test y < x
+        @test sort([x, y]) == [y, x]
     end
 
     @testset "@event creates events without running them" begin
