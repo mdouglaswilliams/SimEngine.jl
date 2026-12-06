@@ -10,6 +10,8 @@ using Plots         # enables SimEngine's plot_history
 using Distributions: Exponential, Uniform
 using Random
 
+SimEngine.greet()
+
 const MEAN_INTERARRIVAL_TIME = 4.0 / 3.0 # days
 const MIN_UNLOADING_TIME = 1.0 # days
 const MAX_UNLOADING_TIME = 2.5 # days

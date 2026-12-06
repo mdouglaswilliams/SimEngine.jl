@@ -6,6 +6,8 @@ using Plots         # enables SimEngine's plot_history
 using Distributions: Exponential, Uniform
 using Random
 
+SimEngine.greet()
+
 const N_TELLERS = 2
 const MEAN_INTERARRIVAL_TIME = 4.0
 const MIN_SERVICE_TIME = 2.0

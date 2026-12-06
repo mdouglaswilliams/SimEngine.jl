@@ -77,4 +77,24 @@ function seed(int::Integer...)::Array{UInt32, 1}
     return [UInt32(s) for s in [int...]]
 end
 
+"""
+    greet(io::IO = stdout)
+
+Print the SimEngine.jl banner with the SimEngine and Julia versions.
+"""
+function greet(io::IO = stdout)
+    printstyled(io, raw"""
+         ____  _           _____             _               _ _
+        / ___|(_)_ __ ___ | ____|_ __   __ _(_)_ __   ___   (_) |
+        \___ \| | '_ ` _ \|  _| | '_ \ / _` | | '_ \ / _ \  | | |
+         ___) | | | | | | | |___| | | | (_| | | | | |  __/_ | | |
+        |____/|_|_| |_| |_|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|
+                                       |___/              |__/
+
+        A hybrid discrete-event and continuous simulation engine and language in Julia
+        """, color=:yellow)
+    printstyled(io, "SimEngine.jl version $(pkgversion(@__MODULE__))\n",
+                "Julia version $VERSION\n", color=:yellow)
+end
+
 end # module SimEngine
