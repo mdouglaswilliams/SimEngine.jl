@@ -73,6 +73,14 @@ end
     work(10.0)
     note("longjob wakes")
 end
+@process negwork(out) begin
+    out[] = try
+        work(-1.0)
+        nothing
+    catch e
+        e
+    end
+end
 @process boss(target) begin
     work(2.0)
     n = SimEngine.interrupt(target)
@@ -427,6 +435,54 @@ end
                                     "within a process")
     end
 
+    @testset "work with a negative delay explains the error" begin
+        out = Ref{Any}(nothing)
+        @simulation begin
+            @schedule at 0.0 negwork(out)
+            start_simulation()
+        end
+        @test out[] == ArgumentError("work and wait need a delay of 0 or " *
+                                     "more, got -1.0")
+    end
+
+    @testset "a scheduled or finished process can't be scheduled again" begin
+        attempt(f) = try f(); nothing catch e; e end
+        empty!(RUN)
+        p, early, now_, late, after = @simulation begin
+            p = sleeper()
+            @schedule at 0.0 p
+            early = attempt(() -> @schedule at 1.0 p)    # already scheduled
+            now_ = attempt(() -> @schedule now p)
+            start_simulation()
+            late = attempt(() -> @schedule at 10.0 p)    # terminated
+            after = attempt(() -> @schedule now p)
+            (p, early, now_, late, after)
+        end
+        @test early isa ArgumentError && occursin("already scheduled", early.msg)
+        @test now_ isa ArgumentError && occursin("already scheduled", now_.msg)
+        @test late isa ArgumentError && occursin("has terminated", late.msg)
+        @test after isa ArgumentError && occursin("has terminated", after.msg)
+        @test RUN == ["5.0: sleeper wakes"]      # ran once, at its first time
+        @test p.state === :terminated
+
+        # A finished process that reaches the run loop anyway is an error,
+        # not a hang
+        err = try
+            @simulation begin
+                q = idle()
+                @schedule at 0.0 q
+                start_simulation()
+                push!(SimEngine.current_simulation.now_event_list, q.notice)
+                start_simulation()
+            end
+            nothing
+        catch e
+            e
+        end
+        @test err isa TaskFailedException
+        @test occursin("can't run again", err.task.exception.msg)
+    end
+
     @testset "interrupting a process that isn't waiting explains the error" begin
         err = @simulation begin
             try
@@ -605,6 +661,36 @@ end
         SimEngine.dequeue!(s)
         @test_throws ArgumentError SimEngine.dequeue!(s)
         @test s.n.value == 0
+    end
+
+    @testset "Resource needs at least one unit" begin
+        @test_throws ArgumentError Resource(0)
+        @test_throws ArgumentError Resource(-1, "tellers")
+        @test Resource(1).units == 1
+        @test Resource("unlimited").units == typemax(Int64)
+    end
+
+    @testset "first is the next item out, and enqueue! returns the queue" begin
+        q = Queue{Int}()
+        s = LifoQueue{Int}()
+        for x in 1:3
+            @test SimEngine.enqueue!(q, x) === q
+            @test SimEngine.enqueue!(s, x) === s
+        end
+        @test (first(q), last(q)) == (1, 3)
+        @test (first(s), last(s)) == (3, 1)
+        @test first(q) == SimEngine.dequeue!(q)
+        @test first(s) == SimEngine.dequeue!(s)
+        SimEngine.remove!(s, 1)                  # from anywhere in a LIFO too
+        @test (collect(s.data), s.n.value) == ([2], 1)
+    end
+
+    @testset "queues can skip keeping a history" begin
+        @test Queue{Int}().n.history !== nothing
+        @test Queue{Int}(history = false).n.history === nothing
+        @test Queue(history = false).n.history === nothing
+        @test LifoQueue{Int}(history = false).n.history === nothing
+        @test FifoQueue{Int}(history = false).n.stats !== nothing
     end
 
     @testset "queue constructors and FifoQueue" begin

@@ -27,7 +27,8 @@ end
 A resource with a fixed number of units, such as tellers in a bank, that
 processes take one at a time with [`request`](@ref) or
 [`@with_resource`](@ref) and give back with [`release`](@ref). Without
-`units`, the resource is unlimited and never makes a process wait.
+`units`, the resource is unlimited and never makes a process wait. `units`
+must be at least 1.
 
 Processes waiting for a unit are served in the order they asked. The resource
 keeps its statistics in [`Variable`](@ref)s:
@@ -48,6 +49,9 @@ mutable struct Resource
     queue::Array{Allocation,1}
     wait::Variable{Float64}
     function Resource(units::Int64, name::String = "resource")
+        units >= 1 ||
+            throw(ArgumentError("a resource needs at least 1 unit, got $units; " *
+                                "use Resource(name) for an unlimited one"))
         new(name,
             units,
             Variable{Int64}(units),
