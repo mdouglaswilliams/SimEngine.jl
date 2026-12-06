@@ -30,6 +30,9 @@ simulation.
 - `now_event_list::Array{Notice, 1}`: the now event list
 - `future_event_list::Array{Notice, 1}`: the future event list
 - `control_task::Task`: the task executing the simulation
+- `monitors::Array{Function, 1}`: functions called as the simulation runs
+- `status::Union{Nothing, Bool}`: the status of the last stop (see
+      [`stop_simulation`](@ref)), or nothing
 
 You should generally use the @simulation macro to create a new simulation.
 """
@@ -43,6 +46,7 @@ mutable struct Simulation
     future_event_list::Array{Notice, 1}
     control_task::Task
     monitors::Array{Function, 1}
+    status::Union{Nothing, Bool}
     Simulation() = new(false,                        # running
                        false,                        # trace
                        0.0,                          # time
@@ -51,7 +55,8 @@ mutable struct Simulation
                        Array{Notice, 1}(undef, 0),   # now_event_list
                        Array{Notice, 1}(undef, 0),   # future_event_list
                        current_task(),               # control_task
-                       Array{Function, 1}(undef, 0)) # monitors
+                       Array{Function, 1}(undef, 0), # monitors
+                       nothing)                      # status
 end
 
 # The current simulation is a global variable designating the currently active

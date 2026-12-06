@@ -7,6 +7,8 @@ using Plots         # enables SimEngine's plot_history
 using Distributions: Exponential, Uniform
 using Random
 
+SimEngine.greet()
+
 const N_TELLERS = 2
 const MEAN_INTERARRIVAL_TIME = 4.0
 const MIN_SERVICE_TIME = 2.0
@@ -63,7 +65,7 @@ end
 generator_dist = Exponential(MEAN_INTERARRIVAL_TIME)
 
 "Generate the ith customer and schedule the next arrival."
-@event generate(i:: Integer, n::Integer) begin
+@event generate(i::Integer, n::Integer) begin
     @schedule now arrival(Customer(i))
     if i < n
         @schedule in rand(generator_dist) generate(i + 1, n)

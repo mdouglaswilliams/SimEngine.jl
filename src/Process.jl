@@ -120,7 +120,11 @@ macro process(sig, body)
                         try
                             $(esc(body))
                         catch e
-                            showerror(stdout, e, catch_backtrace())
+                            if e isa StopSimulation
+                                _stopped!(e)
+                            else
+                                showerror(stdout, e, catch_backtrace())
+                            end
                         finally
                             process_state!(current_process(), :terminated)
                             yieldto(current_simulation.control_task)

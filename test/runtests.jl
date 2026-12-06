@@ -47,6 +47,19 @@ const RUN = String[]
 note(s) = push!(RUN, "$(SimEngine.current_time()): $s")
 
 @event ping(x) begin note("ping $x") end
+@event halt(status) begin
+    note("halt")
+    stop_simulation(status)
+    note("after halt")              # never runs
+end
+@event pass_event() begin SimEngine.succeed() end
+@process quitter(d, status) begin
+    work(d)
+    note("quitter stops")
+    stop_simulation(status)
+    note("after stop")              # never runs
+end
+@process fail_process() begin SimEngine.fail() end
 @process worker(name, d) begin
     note("$name starts")
     work(d)
@@ -333,6 +346,56 @@ end
             start_simulation()
         end
         @test RUN == ["2.0: interrupted, 8.0 left", "12.0: longjob wakes"]
+    end
+
+    @testset "stop_simulation stops at once and returns the status" begin
+        # From an event: the rest of its body and later events don't run
+        empty!(RUN)
+        status = @simulation begin
+            @schedule at 0.0 worker("A", 3.0)
+            @schedule at 1.0 halt(false)
+            @schedule at 2.0 ping(1)
+            start_simulation()
+        end
+        @test status === false
+        @test RUN == ["0.0: A starts", "1.0: halt"]
+
+        # From a process: no error is printed, and the process terminates
+        empty!(RUN)
+        out = mktemp() do path, io
+            result = redirect_stdout(io) do
+                @simulation begin
+                    q = quitter(1.0, true)
+                    @schedule at 0.0 q
+                    @schedule at 2.0 ping(1)
+                    (start_simulation(), q.state, current_time())
+                end
+            end
+            close(io)
+            (result, read(path, String))
+        end
+        @test out == ((true, :terminated, 1.0), "")
+        @test RUN == ["1.0: quitter stops"]
+
+        # succeed, fail, the default status, and a restart clears the status
+        results = @simulation begin
+            @schedule at 0.0 pass_event()
+            a = start_simulation()
+            @schedule at 1.0 fail_process()
+            b = start_simulation()
+            @schedule at 2.0 halt(nothing)
+            c = start_simulation()
+            @schedule at 3.0 ping(2)
+            d = start_simulation()
+            (a, b, c, d)
+        end
+        @test results === (true, false, nothing, nothing)
+    end
+
+    @testset "greet prints the versions" begin
+        banner = sprint(SimEngine.greet)
+        @test occursin("SimEngine.jl version $(pkgversion(SimEngine))", banner)
+        @test occursin("Julia version $VERSION", banner)
     end
 
     @testset "@schedule now and immediate evaluate their expression once" begin

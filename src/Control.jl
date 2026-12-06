@@ -157,11 +157,32 @@ wait(delay::Real) = wait_or_work(delay)
 work(delay::Real) = wait_or_work(delay)
 
 """
+    StopSimulation <: Exception
+
+Thrown by [`stop_simulation`](@ref), [`succeed`](@ref) and [`fail`](@ref) to
+stop the main loop of the current simulation at once. `status` is the value
+[`start_simulation`](@ref) returns.
+"""
+struct StopSimulation <: Exception
+    status::Union{Nothing, Bool}
+end
+
+"Record a stop of the current simulation with the given status."
+function _stopped!(e::StopSimulation)
+    current_simulation.status = e.status
+    current_simulation.running = false
+    return nothing
+end
+
+"""
     start_simulation()
 
-This is the main simulation loop.
+This is the main simulation loop. It runs events and processes in time order
+until there are none left or the simulation is stopped, and returns the status
+given to [`stop_simulation`](@ref), or `nothing`.
 """
 function start_simulation()
+    current_simulation.status = nothing
     current_simulation.running = true
     while current_simulation.running
         # Check now event list
@@ -185,8 +206,14 @@ function start_simulation()
                 @printf( "%9.3f: %s\n", current_time(),
                          current_notice().element)
             end
-            current_notice().element.proc()
-        # If it is process, yield to that process's task
+            try
+                current_notice().element.proc()
+            catch e
+                e isa StopSimulation || rethrow()
+                _stopped!(e)
+            end
+        # If it is process, yield to that process's task (a process that stops
+        # the simulation records the stop itself; see @process)
         elseif isa(current_notice().element, Process)
             current_simulation.process =
                 current_simulation.notice.element
@@ -199,12 +226,24 @@ function start_simulation()
         current_simulation.process = nothing
     end
     current_simulation.running = false
+    return current_simulation.status
 end
 
-"Stop the execution of the current simulation."
-function stop_simulation()
-    current_simulation.running = false
-end
+"""
+    stop_simulation(status = nothing)
+
+Stop the current simulation at once, from an event or a process: the rest of
+the event or process body doesn't run, and [`start_simulation`](@ref) returns
+`status`. A process that stops the simulation is terminated.
+"""
+stop_simulation(status::Union{Nothing, Bool} = nothing) =
+    throw(StopSimulation(status))
+
+"Stop the current simulation with status `true`, to indicate success."
+succeed() = stop_simulation(true)
+
+"Stop the current simulation with status `false`, to indicate failure."
+fail() = stop_simulation(false)
 
 # Advanced process control
 
