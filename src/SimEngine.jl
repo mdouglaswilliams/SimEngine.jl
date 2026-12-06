@@ -1,6 +1,7 @@
 module SimEngine
 
 using MacroTools: @capture, splitarg
+using Printf: @printf
 
 export version
 export Event, @event
@@ -26,6 +27,12 @@ include("Notice.jl")
 # Include the active elements
 
 include("Event.jl")
+include("Activity.jl")
+include("Process.jl")
+
+# Include the simulation framework
+
+include("Simulation.jl")
 
 """
     version()
