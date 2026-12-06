@@ -20,13 +20,13 @@ Base.show(io::IO, event::Event) =
     print(io, "Event $(event.name)")
 
 """
-    _event_name(f, args, kwargs)
+    _call_name(f, args, kwargs)
 
-Build the trace name of an event, e.g. `"arrive(Bob, 3; priority=2)"`, from the
-function name, a tuple of positional argument values, and a tuple of
-`name => value` pairs for the keyword arguments.
+Build the trace name of an event or process, e.g.
+`"arrive(Bob, 3; priority=2)"`, from the function name, a tuple of positional
+argument values, and a tuple of `name => value` pairs for the keyword arguments.
 """
-function _event_name(f::String, args::Tuple, kwargs::Tuple)
+function _call_name(f::String, args::Tuple, kwargs::Tuple)
     pos = join(map(string, args), ", ")
     isempty(kwargs) && return string(f, "(", pos, ")")
     kws = join(map(((k, v),) -> string(k, "=", v), kwargs), ", ")
@@ -34,16 +34,58 @@ function _event_name(f::String, args::Tuple, kwargs::Tuple)
 end
 
 """
-    _arg_value(arg)
+    _arg_value(arg, macroname)
 
 Return the expression that yields an argument's value(s) inside the generated
 function: the escaped name, splatted if the argument is a slurp (`xs...`).
+`macroname` (e.g. `"@event"`) is used in the error for an unnamed argument.
 """
-function _arg_value(arg)
+function _arg_value(arg, macroname::String)
     name, _, slurp, _ = splitarg(arg)
     isnothing(name) &&
-        throw(ArgumentError("@event arguments must be named, given $arg"))
+        throw(ArgumentError("$macroname arguments must be named, given $arg"))
     return slurp ? :($(esc(name))...) : esc(name)
+end
+
+"""
+    _call_values(xs, macroname)
+
+Split the arguments `xs` of a call signature, as captured by `f_Symbol(xs__)`,
+into the expressions that yield, inside the generated function, the positional
+argument values and the `name => value` keyword pairs, for [`_call_name`](@ref).
+
+Positional, typed, default, slurped (`xs...`) and keyword arguments are
+supported. `macroname` (e.g. `"@event"`) is used in error messages.
+"""
+function _call_values(xs, macroname::String)
+    # Keyword arguments arrive in a single :parameters expression
+    params = filter(x -> Meta.isexpr(x, :parameters), xs)
+    positional = filter(x -> !Meta.isexpr(x, :parameters), xs)
+    keywords = isempty(params) ? Any[] : only(params).args
+    argvals = map(arg -> _arg_value(arg, macroname), positional)
+    kwvals = map(keywords) do kw
+        name, _, slurp, _ = splitarg(kw)
+        # A slurped kwargs collection already iterates as name => value pairs
+        slurp ? :($(esc(name))...) : :($(QuoteNode(name)) => $(esc(name)))
+    end
+    return argvals, kwvals
+end
+
+"""
+    _check_signature(sig, body, macroname)
+
+Throw an `ArgumentError` unless `sig` is a call signature such as `f(x, y)` and
+`body` is a `begin ... end` block. Return the function name and the arguments.
+"""
+function _check_signature(sig, body, macroname::String)
+    @capture(sig, f_Symbol(xs__)) ||
+        throw(ArgumentError("$macroname: the first argument must be a call " *
+                            "signature such as f(x, y), given $sig"))
+    # Note: MacroTools' `begin exprs__ end` pattern also matches non-blocks
+    Meta.isexpr(body, :block) ||
+        throw(ArgumentError("$macroname: the second argument must be a " *
+                            "begin ... end block, given $body"))
+    return f, xs
 end
 
 """
@@ -70,27 +112,12 @@ e.proc()               # prints "Bob arrives"
 ```
 """
 macro event(sig, body)
-    @capture(sig, f_Symbol(xs__)) ||
-        throw(ArgumentError("the first argument must be a call signature " *
-                            "such as f(x, y), given $sig"))
-    # Note: MacroTools' `begin exprs__ end` pattern also matches non-blocks
-    Meta.isexpr(body, :block) ||
-        throw(ArgumentError("the second argument must be a begin ... end " *
-                            "block, given $body"))
-    # Keyword arguments arrive in a single :parameters expression
-    params = filter(x -> Meta.isexpr(x, :parameters), xs)
-    positional = filter(x -> !Meta.isexpr(x, :parameters), xs)
-    keywords = isempty(params) ? Any[] : only(params).args
-    argvals = map(_arg_value, positional)
-    kwvals = map(keywords) do kw
-        name, _, slurp, _ = splitarg(kw)
-        # A slurped kwargs collection already iterates as name => value pairs
-        slurp ? :($(esc(name))...) : :($(QuoteNode(name)) => $(esc(name)))
-    end
+    f, xs = _check_signature(sig, body, "@event")
+    argvals, kwvals = _call_values(xs, "@event")
     fname = string(f)   # Computed once, at macro expansion time
     quote
         $(esc(sig)) =
-            Event(_event_name($fname, ($(argvals...),), ($(kwvals...),)),
+            Event(_call_name($fname, ($(argvals...),), ($(kwvals...),)),
                   @thunk $(esc(body)))
     end
 end
