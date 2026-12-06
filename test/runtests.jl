@@ -83,6 +83,32 @@ end
     out[] = u
 end
 
+# Processes and events for the Resource tests below
+using SimEngine: Resource, @with_resource, Queue, FifoQueue, LifoQueue
+@process shopper(r, name, d) begin
+    @with_resource r begin
+        note("$name starts")
+        work(d)
+        note("$name ends")
+    end
+end
+@process holder(r) begin
+    SimEngine.request(r)
+    note("holding")
+end
+@event freeit(r) begin
+    SimEngine.release(r)
+    note("freed by event")
+end
+@process overrelease(r, out) begin
+    out[] = try
+        SimEngine.release(r)
+        nothing
+    catch e
+        e
+    end
+end
+
 @testset "SimEngine.jl" begin
     @testset "Event" begin
         e = Event("manual", () -> 42)
@@ -431,5 +457,98 @@ end
         foreach(x -> SimEngine.update!(t, x), (2.0, 3.0, 4.0))
         @test SimEngine.variance(t) == 1.25
         @test isnan(SimEngine.variance(SimEngine.TalliedStats{Float64}()))
+    end
+
+    @testset "Resource serves processes in arrival order" begin
+        # One unit; arrivals at 0, 1, 2 each hold it for 2: waits 0, 1, 2
+        empty!(RUN)
+        r = Resource(1, "server")
+        @simulation begin
+            for (i, t) in enumerate((0.0, 1.0, 2.0))
+                @schedule at t shopper(r, "c$i", 2.0)
+            end
+            start_simulation()
+        end
+        @test RUN == ["0.0: c1 starts", "2.0: c1 ends", "2.0: c2 starts",
+                      "4.0: c2 ends", "4.0: c3 starts", "6.0: c3 ends"]
+        @test (r.wait.stats.n, r.wait.stats.mean) == (3, 1.0)
+        @test r.queue_length.stats.mean == 0.5     # 3 queue-time units / 6
+        @test (r.available.value, r.allocated.value) == (1, 0)
+    end
+
+    @testset "Resource records zero waits for queued requests" begin
+        # The second request queues at t=0 and is granted at t=0
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 shopper(r, "a", 0.0)
+            @schedule at 0.0 shopper(r, "b", 0.0)
+            start_simulation()
+        end
+        @test r.wait.stats.n == 2
+        @test r.wait.stats.mean == 0.0
+    end
+
+    @testset "Resource refuses to release more than allocated" begin
+        r = Resource(1)
+        out = Ref{Any}(nothing)
+        @simulation begin
+            @schedule at 0.0 overrelease(r, out)
+            start_simulation()
+        end
+        @test out[] isa ArgumentError
+        @test occursin("no allocated units", out[].msg)
+        @test (r.available.value, r.allocated.value) == (1, 0)
+    end
+
+    @testset "Resource can be released by an event" begin
+        empty!(RUN)
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 holder(r)
+            @schedule at 1.0 freeit(r)
+            start_simulation()
+        end
+        @test RUN == ["0.0: holding", "1.0: freed by event"]
+        @test (r.available.value, r.allocated.value) == (1, 0)
+    end
+
+    @testset "request outside a process explains the error" begin
+        err = @simulation begin
+            try
+                SimEngine.request(Resource(1))
+            catch e
+                e
+            end
+        end
+        @test err == ErrorException("request must be called within a process")
+    end
+
+    @testset "queues keep their count right" begin
+        q = Queue{Int}()
+        SimEngine.enqueue!(q, 1)
+        SimEngine.add!(q, 2)                 # add! counts too
+        @test (length(q), q.n.value) == (2, 2)
+        @test SimEngine.dequeue!(q) == 1     # first in, first out
+        @test_throws ArgumentError SimEngine.remove!(q, 99)
+        @test (length(q), q.n.value) == (1, 1)   # unchanged by the error
+        SimEngine.remove!(q, 2)
+        @test (length(q), q.n.value) == (0, 0)
+        @test_throws ArgumentError SimEngine.dequeue!(q)
+        @test q.n.value == 0                 # not -1
+        s = LifoQueue{Int}()
+        SimEngine.enqueue!(s, 1)
+        SimEngine.enqueue!(s, 2)
+        @test SimEngine.dequeue!(s) == 2     # last in, first out
+        SimEngine.dequeue!(s)
+        @test_throws ArgumentError SimEngine.dequeue!(s)
+        @test s.n.value == 0
+    end
+
+    @testset "queue constructors and FifoQueue" begin
+        @test Queue() isa Queue{Any}
+        @test LifoQueue() isa LifoQueue{Any}
+        @test isconst(SimEngine, :FifoQueue)
+        @test FifoQueue === Queue
+        @test FifoQueue{Int}() isa Queue{Int}
     end
 end
