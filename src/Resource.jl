@@ -21,8 +21,23 @@ struct Allocation
 end
 
 """
-A sharable resource with a fixed number of allocatable units. The queue
-maintains a list of processes waiting for the resource.
+    Resource(units::Int, name = "resource")
+    Resource(name = "resource")
+
+A resource with a fixed number of units, such as tellers in a bank, that
+processes take one at a time with [`request`](@ref) or
+[`@with_resource`](@ref) and give back with [`release`](@ref). Without
+`units`, the resource is unlimited and never makes a process wait.
+
+Processes waiting for a unit are served in the order they asked. The resource
+keeps its statistics in [`Variable`](@ref)s:
+
+- `available`: the units free, weighted by time;
+- `allocated`: the units in use, weighted by time, with a history;
+- `queue_length`: the processes waiting, weighted by time, with a history;
+- `wait`: one waiting time per request, with a history.
+
+An unlimited resource keeps statistics and a history for `allocated` only.
 """
 mutable struct Resource
     name::String
@@ -86,8 +101,10 @@ end
 """
     request(resource::Resource)
 
-Request a unit of the resource. If a unit of the resource is not available, then
-queue the request.
+Take a unit of the resource for the current process. If no unit is free, the
+process waits in the resource's queue until [`release`](@ref) hands it one.
+Each request records its waiting time, which may be zero, in `resource.wait`.
+Call it from a process only.
 """
 function request(resource::Resource)
     process = current_process()
@@ -107,9 +124,8 @@ end
 """
     release(resource::Resource)
 
-Release a unit of the resource. If there are process queued for the resource,
-then allocate a unit of the resource to the longest waiting process. Note that
-this works for unit allocations.
+Give back a unit of the resource. If processes are waiting for it, the unit
+goes to the one that has waited longest, which continues now.
 
 It can be called from a process or an event. Throws an `ArgumentError` if no
 units of the resource are allocated.
@@ -134,7 +150,18 @@ end
         body
     end
 
-Wrap the body in a request / release pair for the resource.
+Take a unit of `resource` with [`request`](@ref), waiting if none is free, run
+the body, and give the unit back with [`release`](@ref), even if the body
+throws. Use it in a process.
+
+# Example
+```julia
+@process customer(tellers) begin
+    @with_resource tellers begin
+        work(5.0)                    # served by a teller for 5 time units
+    end
+end
+```
 """
 macro with_resource(resource, body)
     quote

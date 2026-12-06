@@ -1,0 +1,44 @@
+# Build the documentation. From the repository's root folder:
+#
+#     julia --project=docs -e 'using Pkg; Pkg.instantiate()'
+#     julia --project=docs docs/make.jl
+#
+# The pages are written to docs/build; open docs/build/index.html to read them.
+
+ENV["GKSwstype"] = "100"        # let Plots (GR) draw without a display
+
+using Documenter
+using SimEngine
+using Plots                     # loads plot_history, used in the examples
+
+makedocs(
+    sitename = "SimEngine.jl",
+    authors = "M. Douglas Williams and other contributors",
+    modules = [SimEngine],
+    repo = Remotes.GitHub("mdouglaswilliams", "SimEngine.jl"),   # for source links
+    format = Documenter.HTML(
+        prettyurls = get(ENV, "CI", nothing) == "true",
+        edit_link = "main",
+    ),
+    pages = [
+        "Home" => "index.md",
+        "Manual" => [
+            "Events and scheduling" => "manual/events.md",
+            "Processes" => "manual/processes.md",
+            "Resources" => "manual/resources.md",
+            "Statistics and plotting" => "manual/statistics.md",
+            "Running a simulation" => "manual/running.md",
+        ],
+        "Examples" => "examples.md",
+        "API reference" => "api.md",
+        "Internals" => "internals.md",
+    ],
+    # Internal docstrings that aren't in the pages yet don't stop the build
+    checkdocs = :exports,
+)
+
+deploydocs(
+    repo = "github.com/mdouglaswilliams/SimEngine.jl.git",
+    devbranch = "main",
+    push_preview = false,
+)

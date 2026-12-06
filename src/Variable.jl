@@ -173,12 +173,29 @@ function Base.setproperty!(var::Variable{T}, name::Symbol, value) where T<:Real
     return nothing
 end
 
-"Set the value of a variable. (deprecated)"
-# set!(var::Variable, value) = var.value = value
+"""
+    increment!(var::Variable, x)
 
+Add `x` to the value of `var`, as `var.value += x` does, and return the new
+value.
+"""
 increment!(var::Variable, x) = var.value += x
+
+"""
+    decrement!(var::Variable, x)
+
+Subtract `x` from the value of `var`, as `var.value -= x` does, and return the
+new value.
+"""
 decrement!(var::Variable, x) = var.value -= x
 
+"""
+    print_stats(var::Variable; title = "Statistics")
+
+Print the statistics of `var` under `title`: `min`, `max`, `n`, `mean`,
+`variance` and `stddev`. For time-weighted data, `n` is the time covered.
+Prints nothing if `var` keeps no statistics.
+"""
 function print_stats(var::Variable;
                      title::String="Statistics")
     stats = var.stats

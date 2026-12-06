@@ -409,6 +409,19 @@ pkg> test
 The tests include plotting, so the first run installs Plots. CI runs them on
 Julia 1.10 and the latest release for every pull request.
 
+The documentation, a manual and an API reference built with
+[Documenter.jl](https://documenter.juliadocs.org), is in [docs/](docs/). Build
+it from the repository's root folder with Julia 1.11 or later:
+
+```
+julia --project=docs -e 'using Pkg; Pkg.instantiate()'
+julia --project=docs docs/make.jl
+```
+
+Then open `docs/build/index.html`. The build runs every example in the
+manual, so an example that breaks fails the build. CI builds the
+documentation for every pull request.
+
 Julia loads a package once per session, so changes to SimEngine's source don't
 show up in a session that has already loaded it. Load
 [Revise.jl](https://github.com/timholy/Revise.jl) first, with `using Revise`,

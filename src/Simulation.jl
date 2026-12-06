@@ -20,8 +20,8 @@ simulation.
 # Fields
 
 - `running::Bool`: true if this simulation is currently running
-- `trace::Bool`: simulation execution steps will be printed of true - not that
-      this may produce a lot of output
+- `trace::Bool`: if true, each event and process state change is printed as
+      it happens, which may produce a lot of output
 - `time::Float64`: the simulation clock (i.e., current simulation time)
 - `notice::Union{Notice, Nothing}`: the notice currently being executed or
       nothing
@@ -34,7 +34,8 @@ simulation.
 - `status::Union{Nothing, Bool}`: the status of the last stop (see
       [`stop_simulation`](@ref)), or nothing
 
-You should generally use the @simulation macro to create a new simulation.
+You should generally use [`@simulation`](@ref) to create and run a new
+simulation.
 """
 mutable struct Simulation
     running::Bool
@@ -69,19 +70,35 @@ current_simulation = nothing
 
 # Shortcut functions to fields in the current simulation
 
-"Returns the trace field of the current simulation."
+"""
+    current_trace()
+
+Return `true` if the current simulation is tracing. See
+[`current_trace!`](@ref).
+"""
 current_trace() = current_simulation.trace
 
-"Sets the trace field of the current simulation."
+"""
+    current_trace!(trace::Bool)
+
+Turn tracing of the current simulation on or off. While it is on, each event
+and each change in a process's state is printed with the time.
+"""
 current_trace!(trace::Bool) = current_simulation.trace = trace
 
-"Returns the time field of the current simulation."
+"""
+    current_time()
+
+Return the current simulation's clock: the time of the event or process that
+is running, or, after [`start_simulation`](@ref) returns, the time the run
+ended.
+"""
 current_time() = current_simulation.time
 
 "Returns the notice field of the current simulation."
 current_notice() = current_simulation.notice
 
-"Returns the process field of the current simulation."
+"Return the process that is running, or `nothing` in an event."
 current_process() = current_simulation.process
 
 "Return the value of the property key for the current process."

@@ -33,7 +33,9 @@ Notices are ordered by `time`, and notices with the same `time` are ordered by
       the same `time`. It is reassigned each time the notice is put on the
       future event list, so ties run in the order they were scheduled.
 
-We need to check if nothing is ever an actual value that is used.
+[`interrupt`](@ref) returns a process's notice, and [`resume`](@ref) takes one.
+To resume a suspended process, which has no notice to hand, make one with
+`Notice(0.0, process)`.
 
 # Constructors
 - `Notice(time, element)`: assigns the next insertion number automatically.
