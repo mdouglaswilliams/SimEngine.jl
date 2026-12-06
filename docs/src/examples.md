@@ -1,0 +1,28 @@
+# Examples
+
+The repository's [`examples`](https://github.com/mdouglaswilliams/SimEngine.jl/tree/main/examples)
+folder has complete models:
+
+| Example | What it shows |
+|---|---|
+| [Process-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Process-Based-Bank-Model.jl) | A bank with two tellers, built from processes and a [`Resource`](@ref), with Distributions.jl for the random times and plots of the results |
+| [Event-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Event-Based-Bank-Model.jl) | The same bank written with events only: arrivals, services and departures, with the tellers and a FIFO queue managed by hand |
+| [Mixed-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Mixed-Bank-Model.jl) | The same bank with events for the arrivals and processes for the customers |
+| [Harbor-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
+
+Each example is seeded, so it gives the same results every run. The examples
+need Distributions and Plots. To run one, open Julia in the repository's root
+folder and set up a temporary environment in the package REPL, which you open
+by typing `]`:
+
+```
+pkg> activate --temp
+pkg> dev .
+pkg> add Distributions Plots
+```
+
+Then press Backspace to return to the Julia prompt and run the example:
+
+```julia
+include("examples/Process-Based-Bank-Model.jl")
+```

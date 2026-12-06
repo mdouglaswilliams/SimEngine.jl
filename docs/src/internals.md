@@ -1,0 +1,51 @@
+# Internals
+
+These names aren't exported. They are reachable as `SimEngine.name`, but may
+change without notice.
+
+```@meta
+CurrentModule = SimEngine
+```
+
+## Stopping
+
+```@docs
+succeed
+fail
+StopSimulation
+```
+
+## Processes
+
+[`current_process`](@ref) and the process store let a process keep its own
+data. The [harbor example](examples.md) uses both.
+
+```@docs
+current_process
+process_store
+process_store!
+current_process_store
+current_process_store!
+wait
+```
+
+## Queues
+
+The queues aren't exported, because their names clash with DataStructures.jl.
+Each keeps its length in a [`Variable`](@ref), `q.n`, for statistics.
+
+```@docs
+Queue
+LifoQueue
+enqueue!
+dequeue!
+add!
+remove!
+```
+
+## The event lists
+
+```@docs
+Notice
+simulation
+```

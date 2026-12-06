@@ -1,0 +1,96 @@
+# Statistics and plotting
+
+## Variables
+
+A [`Variable`](@ref) holds a value and keeps statistics on it as it changes.
+Set the value with `v.value = x`, [`increment!`](@ref) or
+[`decrement!`](@ref):
+
+```@example statistics
+using SimEngine
+
+in_bank = Variable(0)
+
+@process visitor(d) begin
+    increment!(in_bank, 1)
+    work(d)
+    decrement!(in_bank, 1)
+end
+
+@simulation begin
+    @schedule at 0.0 visitor(4.0)
+    @schedule at 1.0 visitor(1.0)
+    start_simulation()
+end
+
+in_bank.stats.mean      # 5 visitor-time-units over 4 time units
+```
+
+There are two kinds of data:
+
+- **Time-weighted**, the default (`data = :accumulate`). Each value counts for
+  as long as it lasts, which suits a level such as a queue length.
+- **Tallied** (`data = :tally`). Each value counts once, which suits
+  measurements such as waiting times.
+
+```@example statistics
+waits = Variable{Float64}(data = :tally)
+
+@simulation begin
+    for w in (2.0, 4.0, 9.0)
+        waits.value = w
+    end
+end
+
+(waits.stats.n, waits.stats.mean, waits.stats.max)
+```
+
+A variable keeps its value type: `Variable(0)` holds integers, so use
+`Variable(0.0)` or `Variable{Float64}()` for real numbers.
+
+## Reading the statistics
+
+`v.stats` has `min`, `max`, `n`, `mean`, `variance` and `stddev`. They can be
+read during the simulation or after it ends, and [`print_stats`](@ref) prints
+them all. For time-weighted data, `n` is the time covered:
+
+```@example statistics
+print_stats(in_bank; title = "People in the bank")
+```
+
+## History and plotting
+
+Create a variable with `history = true` to keep every value, and draw them
+with [`plot_history`](@ref). Time-weighted values are drawn as a step plot
+over time, and tallied values as a histogram.
+
+Plotting comes from a package extension, so SimEngine doesn't depend on
+Plots.jl. Load Plots to turn it on:
+
+```@example statistics
+using Plots
+
+queue = Variable(0; history = true)
+
+@process arrival(d) begin
+    increment!(queue, 1)
+    work(d)
+    decrement!(queue, 1)
+end
+
+@simulation begin
+    for (t, d) in ((0.0, 4.0), (1.0, 2.0), (2.0, 3.0))
+        @schedule at t arrival(d)
+    end
+    start_simulation()
+end
+
+plot_history(queue; title = "Queue Length")
+```
+
+```@example statistics
+Plots.current() # hide
+```
+
+`plot_history` always displays the plot. Its `file` keyword also saves it to a
+file, such as `file = "queue.png"`.

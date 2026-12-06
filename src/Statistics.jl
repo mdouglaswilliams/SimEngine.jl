@@ -126,8 +126,11 @@ function Base.getproperty(stats::Stats, name::Symbol)
 end
 
 """
-Print the accumulated statistics for a variable with optional format and
-title."""
+    print_stats(stats::Stats; title = "Statistics")
+
+Print `stats` under `title`, as [`print_stats(::Variable)`](@ref) does. The
+`format` keyword is accepted but not used yet.
+"""
 function print_stats(stats::Stats;
                      format="%f",
                      title="Statistics")

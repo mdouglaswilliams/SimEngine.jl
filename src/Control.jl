@@ -72,9 +72,12 @@ end
     @schedule now <expr>
     @schedule immediate <expr>
 
-Schedule an event to occur now. This create an event notice and adds it to the
-now event list. The keywork :immediate will add the notice at the front of the
-now even list and :now will add the end.
+Schedule an event or process, the value of `expr`, to run at the current time.
+`now` runs it after everything already due now, and `immediate` runs it before
+them. See `@schedule at` below for the order of ties.
+
+Scheduling a process that has suspended itself (see [`suspend`](@ref)) wakes
+it.
 """
 macro schedule(sym::Symbol, expr)
     if sym === :now
@@ -106,7 +109,21 @@ end
     @schedule at <time> <expr>
     @schedule in <delta> <expr>
 
-Schedule an event to occur in the future.
+Schedule an event or process, the value of `expr`, to run at time `time`, or
+`delta` time units from now. The time can't be earlier than the current time.
+Things scheduled for the same time run in the order they were scheduled.
+
+Calling an event or process function, such as `arrive("Ann")`, only creates
+the event or process; `@schedule` decides when it runs.
+
+# Example
+```julia
+@simulation begin
+    @schedule at 1.0 arrive("Ann")   # at time 1.0
+    @schedule in 2.5 arrive("Bob")   # at time 2.5, 2.5 from now
+    start_simulation()
+end
+```
 """
 macro schedule(sym::Symbol, arg, expr)
     if sym === :at
@@ -138,13 +155,8 @@ end
 
 # Simulation control routines
 
-"""
-    wait(delay::Real)
-    work(delay::Real)
-
-Simulate the delay while work is being done.  Add an event to return to this
-task in the future to the event list.
-"""
+"Let `delay` time units pass in the current process: the shared part of
+[`work`](@ref) and `SimEngine.wait`."
 function wait_or_work(delay::Real)
     if isnothing(current_process())
         error("work and wait must be called within a process")
@@ -153,7 +165,23 @@ function wait_or_work(delay::Real)
     @schedule in delay current_process()
     yieldto(control_task())
 end
+
+"""
+    SimEngine.wait(delay::Real)
+
+The same as [`work`](@ref), for when the process is waiting rather than
+working. It isn't exported, because `Base` exports a different `wait`.
+"""
 wait(delay::Real) = wait_or_work(delay)
+
+"""
+    work(delay::Real)
+
+Let `delay` time units pass in the current process: the process stops here,
+other events and processes run, and it continues at `current_time() + delay`.
+Call it from a process only. Another event or process can take the process
+off the clock with [`interrupt`](@ref).
+"""
 work(delay::Real) = wait_or_work(delay)
 
 """
@@ -247,7 +275,12 @@ fail() = stop_simulation(false)
 
 # Advanced process control
 
-"Suspend the execution of the current process."
+"""
+    suspend()
+
+Stop the current process until something else schedules it again, for
+example an event that runs `@schedule now p`. Call it from a process only.
+"""
 function suspend()
     process_state!(current_process(), :suspended)
     yieldto(control_task())
