@@ -21,7 +21,8 @@ Notices are ordered by `time`, and notices with the same `time` are ordered by
 - `element::Union{ActiveElement, Nothing}`: the ActiveElement to be executed or
       nothing (as a placeholder)
 - `seq::UInt64`: the insertion number, which breaks ties between notices with
-      the same `time`
+      the same `time`. It is reassigned each time the notice is put on the
+      future event list, so ties run in the order they were scheduled.
 
 We need to check if nothing is ever an actual value that is used.
 

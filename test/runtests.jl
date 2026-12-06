@@ -41,9 +41,34 @@ end
 @process prio(x; level = 0, label::String = "none") begin x end
 @process popts(x; kws...) begin x end
 
-@testset "SimEngine.jl" begin
-    @test SimEngine.version() isa VersionNumber
+# Events and processes for the simulation control tests below
+using SimEngine: @schedule, start_simulation, work, Notice
+const RUN = String[]
+note(s) = push!(RUN, "$(SimEngine.current_time()): $s")
 
+@event ping(x) begin note("ping $x") end
+@process worker(name, d) begin
+    note("$name starts")
+    work(d)
+    note("$name done")
+end
+@process sleeper() begin
+    work(5.0)
+    note("sleeper wakes")
+end
+@process longjob() begin
+    work(10.0)
+    note("longjob wakes")
+end
+@process boss(target) begin
+    work(2.0)
+    n = SimEngine.interrupt(target)
+    note("interrupted, $(n.time) left")
+    work(2.0)
+    SimEngine.resume(target, n)
+end
+
+@testset "SimEngine.jl" begin
     @testset "Event" begin
         e = Event("manual", () -> 42)
         @test e isa SimEngine.ActiveElement
@@ -230,5 +255,96 @@ end
             read(path, String)
         end
         @test out == "    0.000: Process idle() [working]\n"
+    end
+
+    @testset "start_simulation runs events and processes in time order" begin
+        empty!(RUN)
+        @simulation begin
+            @schedule at 0.0 worker("A", 2.0)
+            @schedule at 1.0 worker("B", 0.5)
+            @schedule in 3.0 ping(1)
+            start_simulation()
+        end
+        @test RUN == ["0.0: A starts", "1.0: B starts", "1.5: B done",
+                      "2.0: A done", "3.0: ping 1"]
+    end
+
+    @testset "equal times run in the order scheduled" begin
+        # ping is scheduled for t=5 before sleeper reschedules itself for t=5,
+        # even though sleeper's notice was created first
+        empty!(RUN)
+        @simulation begin
+            p = sleeper()
+            @schedule at 0.0 p
+            @schedule at 5.0 ping("first")
+            start_simulation()
+        end
+        @test RUN == ["5.0: ping first", "5.0: sleeper wakes"]
+    end
+
+    @testset "resume continues for the time remaining" begin
+        # longjob works until t=10; interrupted at t=2 (8 left), resumed at t=4
+        empty!(RUN)
+        @simulation begin
+            j = longjob()
+            @schedule at 0.0 j
+            @schedule at 0.0 boss(j)
+            start_simulation()
+        end
+        @test RUN == ["2.0: interrupted, 8.0 left", "12.0: longjob wakes"]
+    end
+
+    @testset "@schedule now and immediate evaluate their expression once" begin
+        count = Ref(0)
+        make() = (count[] += 1; ping(count[]))
+        @simulation begin
+            @schedule now make()
+            @schedule immediate make()
+            list = SimEngine.current_simulation.now_event_list
+            @test count[] == 2
+            @test length(list) == 2
+            @test list[1].element.name == "ping(2)"   # immediate goes first
+            @test list[2].element.name == "ping(1)"
+        end
+    end
+
+    @testset "work outside a process explains the error" begin
+        @simulation begin
+            err = try
+                work(1.0)
+            catch e
+                e
+            end
+            @test err == ErrorException("work and wait must be called " *
+                                        "within a process")
+        end
+    end
+
+    @testset "interrupting a process that isn't waiting explains the error" begin
+        @simulation begin
+            err = try
+                SimEngine.interrupt(sleeper())
+            catch e
+                e
+            end
+            @test err isa ArgumentError
+            @test occursin("is not waiting on the future event list",
+                           err.msg)
+        end
+    end
+
+    @testset "schedule_now and schedule_immediate use the given simulation" begin
+        other = Simulation()
+        other.time = 7.0
+        @simulation begin                   # the current simulation is at 0
+            n1 = Notice(0.0, ping(1))
+            n2 = Notice(0.0, ping(2))
+            SimEngine.schedule_now(other, n1)
+            SimEngine.schedule_immediate(other, n2)
+            @test n1.time == 7.0
+            @test n2.time == 7.0
+            @test other.now_event_list == [n2, n1]
+            @test isempty(SimEngine.current_simulation.now_event_list)
+        end
     end
 end

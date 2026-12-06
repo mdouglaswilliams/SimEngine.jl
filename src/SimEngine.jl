@@ -3,7 +3,6 @@ module SimEngine
 using MacroTools: @capture, splitarg
 using Printf: @printf
 
-export version
 export Event, @event
 
 """
@@ -33,12 +32,11 @@ include("Process.jl")
 # Include the simulation framework
 
 include("Simulation.jl")
+include("Control.jl")
 
-"""
-    version()
-
-Return the version of SimEngine as a `VersionNumber`.
-"""
-version() = pkgversion(@__MODULE__)
+"Helper function to initialize random seeds."
+function seed(int::Integer...)::Array{UInt32, 1}
+    return [UInt32(s) for s in [int...]]
+end
 
 end # module SimEngine
