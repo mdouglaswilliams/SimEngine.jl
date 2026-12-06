@@ -1,0 +1,13 @@
+name = "SimEngine"
+uuid = "9681f46a-d817-493a-985d-eacc0f5ae092"
+version = "0.1.0"
+authors = ["Doug"]
+
+[compat]
+julia = "1.10"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]
