@@ -40,6 +40,20 @@ end
         @test sprint(show, e) == "Event manual"
     end
 
+    @testset "Notice ordering" begin
+        Notice = SimEngine.Notice
+        a = Notice(1.0, tick())
+        b = Notice(2.5, tick())
+        c = Notice(2.5, nothing)
+        @test a < b
+        @test !(b < a)
+        @test !(b < c) && !(c < b)          # equal times: neither is less
+        @test isless(a, b)
+        @test sort([b, a]) == [a, b]
+        @test minimum([b, c, a]) === a
+        @test SimEngine.islessorequal(b, c)
+    end
+
     @testset "@event creates events without running them" begin
         empty!(LOG)
         e = arrive("Bob", 3)

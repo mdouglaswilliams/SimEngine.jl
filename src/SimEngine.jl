@@ -21,6 +21,10 @@ end
 abstract type ActiveElement end
 abstract type AbstractMessage end
 
+include("Notice.jl")
+
+# Include the active elements
+
 include("Event.jl")
 
 """
