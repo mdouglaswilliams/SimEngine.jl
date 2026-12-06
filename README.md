@@ -44,9 +44,45 @@ end
 2.5: Bob arrives
 ```
 
-`@simulation` runs its body in a fresh simulation, and `start_simulation()`
-runs events in time order until there are none left (or `stop_simulation()`
-is called).
+`@simulation` runs its body in a fresh simulation and returns its value, and
+`start_simulation()` runs events in time order until there are none left or
+the simulation is stopped.
+
+## Stopping a simulation
+
+`stop_simulation(status)` stops the simulation at once, from an event or a
+process: the rest of that event or process doesn't run, and neither does
+anything still scheduled. `start_simulation()` returns the status, which is
+`nothing` if you give none or the run ends on its own:
+
+```julia
+@event tick(i) begin
+    println(current_time(), ": tick ", i)
+    @schedule in 1.0 tick(i + 1)
+end
+
+@event deadline() begin
+    println(current_time(), ": out of time")
+    stop_simulation(false)
+end
+
+status = @simulation begin
+    @schedule at 0.0 tick(1)
+    @schedule at 2.5 deadline()
+    start_simulation()
+end
+```
+
+```
+0.0: tick 1
+1.0: tick 2
+2.0: tick 3
+2.5: out of time
+```
+
+Here `status` is `false`. `SimEngine.succeed()` and `SimEngine.fail()` are
+short for `stop_simulation(true)` and `stop_simulation(false)`. A process that
+stops the simulation is terminated.
 
 ## Processes and resources
 
@@ -190,6 +226,7 @@ end
 | Process control | `work`, `suspend`, `interrupt`, `resume` |
 | Resources | `Resource`, `request`, `release` |
 | Statistics | `Variable`, `increment!`, `decrement!`, `print_stats`, `plot_history` |
+| Information | `greet` (prints a banner with the SimEngine and Julia versions) |
 
 Everything else is reachable as `SimEngine.name` but may change. That includes
 FIFO and LIFO queues (`SimEngine.Queue`, `SimEngine.LifoQueue`), which aren't

@@ -39,6 +39,9 @@ export Resource, request, release
 # Variables and statistics
 export Variable, increment!, decrement!, print_stats, plot_history
 
+# Information
+export greet
+
 """
     @thunk ex
 
