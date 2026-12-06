@@ -138,9 +138,6 @@ function Base.getproperty(var::Variable{T}, name::Symbol) where T<:Real
     throw(ArgumentError("expected a Variable field, given $name"))
 end
 
-"Return the current value of a variable. (deprecated)"
-# get(var::Variable) = var.value
-
 """
 Set the value of a variable, recording it in the variable's history and
 statistics. The value is converted to the variable's type `T`, so every

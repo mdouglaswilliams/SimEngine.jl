@@ -26,6 +26,23 @@ function event_schedule(notice::Notice, event_list::Array{Notice, 1})
 end
 
 """
+    _check_schedulable(sim::Simulation, element)
+
+Throw an `ArgumentError` if `element` is a process that can't be scheduled: one
+that has terminated, whose task can't run again, or one that is already on one
+of the simulation's event lists. Events can always be scheduled.
+"""
+function _check_schedulable(sim::Simulation, process::Process)
+    process.state === :terminated &&
+        throw(ArgumentError("$process has terminated, so it can't be scheduled again"))
+    scheduled = notice -> notice.element === process
+    (any(scheduled, sim.future_event_list) || any(scheduled, sim.now_event_list)) &&
+        throw(ArgumentError("$process is already scheduled"))
+    return nothing
+end
+_check_schedulable(::Simulation, _) = nothing     # events can be scheduled freely
+
+"""
     schedule(notice::Notice)
     schedule(sim::Simulation, notice::Notice)
 
@@ -34,6 +51,7 @@ which defaults to the current simulation.
 """
 schedule(notice::Notice) = schedule(current_simulation, notice)
 function schedule(sim::Simulation, notice::Notice)
+    _check_schedulable(sim, notice.element)
     notice.time >= sim.time ||
         error("event time ($(notice.time)) less than simulation time ($(sim.time))")
     event_schedule(notice, sim.future_event_list)
@@ -48,6 +66,7 @@ defaults to the current simulation. The notice is added at the end of the list.
 """
 schedule_now(notice::Notice) = schedule_now(current_simulation, notice)
 function schedule_now(sim::Simulation, notice::Notice)
+    _check_schedulable(sim, notice.element)
     notice.time = sim.time
     push!(sim.now_event_list, notice)
     return notice.element
@@ -63,6 +82,7 @@ list.
 """
 schedule_immediate(notice::Notice) = schedule_immediate(current_simulation, notice)
 function schedule_immediate(sim::Simulation, notice::Notice)
+    _check_schedulable(sim, notice.element)
     notice.time = sim.time
     pushfirst!(sim.now_event_list, notice)
     return notice.element
@@ -130,6 +150,8 @@ macro schedule(sym::Symbol, arg, expr)
         return quote
             let element = $(esc(expr))
                 if isa(element, Process)
+                    # Check before changing the notice, which may be on a list
+                    _check_schedulable(current_simulation, element)
                     element.notice.time = $(esc(arg))
                     schedule(element.notice)
                 else
@@ -142,6 +164,8 @@ macro schedule(sym::Symbol, arg, expr)
          return quote
             let element = $(esc(expr))
                 if isa(element, Process)
+                    # Check before changing the notice, which may be on a list
+                    _check_schedulable(current_simulation, element)
                     element.notice.time = current_time() + $(esc(arg))
                     schedule(element.notice)
                 else
@@ -161,6 +185,8 @@ function wait_or_work(delay::Real)
     if isnothing(current_process())
         error("work and wait must be called within a process")
     end
+    delay >= 0 ||
+        throw(ArgumentError("work and wait need a delay of 0 or more, got $delay"))
     process_state!(current_process(), :working)
     @schedule in delay current_process()
     yieldto(control_task())
@@ -179,7 +205,7 @@ wait(delay::Real) = wait_or_work(delay)
 
 Let `delay` time units pass in the current process: the process stops here,
 other events and processes run, and it continues at `current_time() + delay`.
-Call it from a process only. Another event or process can take the process
+`delay` can't be negative. Call it from a process only. Another event or process can take the process
 off the clock with [`interrupt`](@ref).
 """
 work(delay::Real) = wait_or_work(delay)
@@ -245,6 +271,10 @@ function start_simulation()
         elseif isa(current_notice().element, Process)
             current_simulation.process =
                 current_simulation.notice.element
+            # A terminated process's task is parked for good in its finally
+            # block, and switching to it would never return, so fail instead
+            current_process().state === :terminated &&
+                error("$(current_process()) has terminated, so it can't run again")
             process_state!(current_process(), :active)
             yieldto(current_simulation.process.task)
         else
