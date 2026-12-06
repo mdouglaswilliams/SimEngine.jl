@@ -37,31 +37,6 @@ function update!(hist::AccumulatedHistory{T}, x::T, t::Float64) where {T<:Real}
     return nothing
 end
 
-"Plot an accumulated history with an optional title and save to file."
-function plot_history(hist::AccumulatedHistory;
-                      file::Union{String, Nothing} = nothing,
-                      title::String = "History")
-    println("Displaying $title plot")
-    flush(stdout)
-    t = 0.0
-    x = []
-    y = []
-    for (value, duration) in zip(hist.data, hist.durations)
-        push!(x, t); push!(y, value)
-        t += duration
-        push!(x, t); push!(y, value)
-    end
-    p = plot(x,  y, title = title,
-             xlabel = "Time", ylabel = "Value",
-             legend = false)
-    display(p)
-    if !isnothing(file)
-        println("Writing $title plot to file \"$file\"")
-        savefig(p, file)
-    end
-    return nothing
-end
-
 # Tallied History
 
 """
@@ -89,51 +64,23 @@ function update!(hist::TalliedHistory{T}, x::T) where {T<:Real}
     return nothing
 end
 
-"""
-Plot a tallied history as a discrete histogram with an optional title and
-save to file.
-"""
-function plot_history(hist::TalliedHistory{T};
-                      file::Union{String, Nothing}=nothing,
-                      title::String="Histogram") where {T<:Integer}
-    low, high = extrema(hist.data) # minimum and maximum data values
-    n = high-low+1 # range of data values
-    histo = zeros(Int64,n) # empty histogram
-    # Construct the histogram counts
-    for item in hist.data
-        histo[item-low+1] += 1
-    end
-    # Build the bar chart
-    p = bar(range(low, stop=high),histo, title=title,
-            xlabel="Value", ylabel="Count",
-            legend=false)
-    println("Displaying $title plot")
-    flush(stdout)
-    display(p)
-    if !isnothing(file)
-        println("Writing $title plot to file \"$file\"")
-        savefig(p, file)
-    end
-    return nothing
-end
+# Plotting
 
 """
-Plot a tallied history as a continuous histogram with an optional title and
-save to file.
+    plot_history(hist::History; file = nothing, title = ...)
+    plot_history(var::Variable; file = nothing, title = "History")
+
+Display a plot of a history, and save it to `file` if one is given. An
+accumulated history is drawn as a step plot of value against time; a tallied
+history as a histogram (a bar per value for integer data).
+
+Plotting needs Plots.jl: run `using Plots` alongside `using SimEngine`, which
+loads SimEngine's plotting extension (ext/SimEnginePlotsExt.jl).
 """
-function plot_history(hist::TalliedHistory{T};
-                      file::Union{String, Nothing}=nothing,
-                      title::String="Histogram") where {T<:Real}
-    # Build the histogram
-    p = histogram(hist.data, bins=100, title=title,
-                  xlabel="Value", ylabel="Count",
-                  legend=false)
-    println("Displaying $title plot")
-    flush(stdout)
-    display(p)
-    if !isnothing(file)
-        println("Writing $title plot to file \"$file\"")
-        savefig(p, file)
-    end
-    return nothing
-end
+function plot_history end
+
+# Without Plots.jl loaded, explain how to enable plotting. The extension adds
+# methods for the concrete history types, which take precedence over this one.
+plot_history(::History; kwargs...) =
+    error("plot_history needs Plots.jl: run `using Plots` to load " *
+          "SimEngine's plotting support")

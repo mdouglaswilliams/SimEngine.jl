@@ -2,8 +2,30 @@ module SimEngine
 
 using MacroTools: @capture, splitarg
 using Printf: @printf
+# Plotting (plot_history) lives in a package extension, ext/SimEnginePlotsExt.jl,
+# loaded when Plots.jl is loaded too
 
-export Event, @event
+# Public API. Not exported on purpose: wait and schedule (Base exports both),
+# mean/variance/stddev (they clash with Statistics.jl; use v.stats.mean etc.),
+# the queues (they clash with DataStructures.jl), @send/@accept (not ready),
+# and internal machinery, which stays reachable as SimEngine.name.
+
+# Modelling
+export @event, @process, @schedule, @simulation, @with_resource
+export Event, Process, Simulation
+
+# Running a simulation
+export start_simulation, stop_simulation, current_time, current_trace,
+       current_trace!
+
+# Process control (inside a process)
+export work, suspend, interrupt, resume
+
+# Resources
+export Resource, request, release
+
+# Variables and statistics
+export Variable, increment!, decrement!, print_stats, plot_history
 
 """
     @thunk ex
