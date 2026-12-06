@@ -1,6 +1,31 @@
 module SimEngine
 
+using MacroTools: @capture, splitarg
+
 export version
+export Event, @event
+
+"""
+    @thunk ex
+
+Return a thunk (i.e., a function with no arguments) that executes the expression
+when called. This is (currently) only used by the @event macro but may be useful
+elsewhere in the future. So, we have it here at the top-level.
+"""
+macro thunk(ex)
+    :(() -> $(esc(ex)))
+end
+
+# Abstract data type declarations
+
+abstract type ActiveElement end
+abstract type AbstractMessage end
+
+include("Notice.jl")
+
+# Include the active elements
+
+include("Event.jl")
 
 """
     version()
