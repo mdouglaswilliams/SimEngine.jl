@@ -22,6 +22,7 @@ makedocs(
     ),
     pages = [
         "Home" => "index.md",
+        "Background" => "background.md",
         "Manual" => [
             "Events and scheduling" => "manual/events.md",
             "Processes" => "manual/processes.md",

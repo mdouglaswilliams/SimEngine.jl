@@ -16,7 +16,8 @@ SimEngine is in early development. The API may change, and the package isn't
 in the Julia General registry yet.
 
 The [documentation](https://mdouglaswilliams.github.io/SimEngine.jl/dev/) has a
-full manual and an API reference. This README is a shorter tour.
+background on modeling and simulation, a full manual and an API reference. This
+README is a shorter tour.
 
 ## Contents
 
