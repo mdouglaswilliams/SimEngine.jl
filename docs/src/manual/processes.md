@@ -6,7 +6,9 @@ A process runs over simulated time. Define one with [`@process`](@ref), which,
 like [`@event`](@ref), defines a function. Calling it creates a
 [`Process`](@ref), and [`@schedule`](@ref) starts it. In the body,
 [`work`](@ref)`(dt)` lets `dt` time units pass before the next line runs, while
-other events and processes carry on:
+other events and processes carry on. [`hold`](@ref)`(dt)` does the same, and
+reads better when the process is waiting rather than working, such as a
+customer browsing. Here two jobs work at the same time:
 
 ```@example processes
 using SimEngine

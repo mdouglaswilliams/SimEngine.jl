@@ -112,6 +112,8 @@ end
 
 A process is a function defined with `@process`. Its body runs over simulated
 time: `work(dt)` lets `dt` time units pass before the next line runs.
+`hold(dt)` does the same, and reads better when the process is waiting rather
+than working.
 
 ```julia
 @process job(name, d) begin
@@ -363,7 +365,7 @@ end
 |---|---|
 | Modelling | `@event`, `@process`, `@schedule`, `@simulation`, `@with_resource`, `Event`, `Process`, `Simulation` |
 | Running | `start_simulation`, `stop_simulation`, `current_time`, `current_trace`, `current_trace!` |
-| Process control | `work`, `suspend`, `interrupt`, `resume` |
+| Process control | `work`, `hold`, `suspend`, `interrupt`, `resume` |
 | Resources | `Resource`, `request`, `release` |
 | Statistics | `Variable`, `increment!`, `decrement!`, `print_stats`, `plot_history` |
 | Information | `greet` |

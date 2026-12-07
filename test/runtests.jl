@@ -81,6 +81,13 @@ end
         e
     end
 end
+@process browser() begin
+    note("browsing")
+    hold(2.0)
+    note("held")
+    SimEngine.wait(1.0)
+    note("waited")
+end
 @process boss(target) begin
     work(2.0)
     n = SimEngine.interrupt(target)
@@ -431,8 +438,17 @@ end
                 e
             end
         end
-        @test err == ErrorException("work and wait must be called " *
+        @test err == ErrorException("work, hold and wait must be called " *
                                     "within a process")
+    end
+
+    @testset "hold and SimEngine.wait pass time like work" begin
+        empty!(RUN)
+        @simulation begin
+            @schedule at 1.0 browser()
+            start_simulation()
+        end
+        @test RUN == ["1.0: browsing", "3.0: held", "4.0: waited"]
     end
 
     @testset "work with a negative delay explains the error" begin
@@ -441,7 +457,7 @@ end
             @schedule at 0.0 negwork(out)
             start_simulation()
         end
-        @test out[] == ArgumentError("work and wait need a delay of 0 or " *
+        @test out[] == ArgumentError("work, hold and wait need a delay of 0 or " *
                                      "more, got -1.0")
     end
 
@@ -751,7 +767,7 @@ end
             "Event", "Process", "Simulation",
             "start_simulation", "stop_simulation", "current_time",
             "current_trace", "current_trace!",
-            "work", "suspend", "interrupt", "resume",
+            "work", "hold", "suspend", "interrupt", "resume",
             "Resource", "request", "release",
             "Variable", "increment!", "decrement!", "print_stats",
             "plot_history",
@@ -768,6 +784,9 @@ end
         end
         @test Core.eval(m, :wait) === Base.wait
         @test Core.eval(m, :schedule) === Base.schedule
+        # SimEngine.wait is its own function: Base's wait gets no new methods
+        @test SimEngine.wait !== Base.wait
+        @test all(meth -> meth.module !== SimEngine, methods(Base.wait))
         @test !isdefined(m, :mean)           # left to Statistics.jl
     end
 

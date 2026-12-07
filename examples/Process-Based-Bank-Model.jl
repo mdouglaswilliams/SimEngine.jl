@@ -1,4 +1,56 @@
-# SimEngine.jl Process-Based Discrete-Event Simulation Example
+# # Process-Based Bank Model
+#
+# A SimEngine.jl example of a bank with **two tellers** and a **single queue**,
+# built from processes. Each customer is a process that waits for a teller,
+# is served and leaves, written as ordinary sequential code. The tellers are a
+# `Resource`, so SimEngine keeps the queue and the statistics. Compare
+# `Event-Based-Bank-Model.jl`, which does that bookkeeping by hand.
+#
+# ## The model
+#
+# | Parameter | Value |
+# |---|---|
+# | Tellers | `N_TELLERS = 2` |
+# | Time between arrivals | Exponential, mean `MEAN_INTERARRIVAL_TIME = 4.0` |
+# | Service time | Uniform on [`MIN_SERVICE_TIME`, `MAX_SERVICE_TIME`] = [2.0, 10.0] |
+# | Customers | `n = 100`, set by `run_simulation(100)` at the end |
+# | Random seed | `SEED = 42`, so every run gives the same results |
+#
+# ## The processes
+#
+# 1. **`generator(n)`** starts `n` customers, one at a time, with an
+#    exponential time between them. It doesn't wait after the last one, so the
+#    run ends when the last customer leaves.
+# 2. **`customer(i)`** takes a teller with `@with_resource tellers`, waiting in
+#    the queue if both are busy, works for a uniform service time, and gives
+#    the teller back.
+#
+# ## Results
+#
+# When every customer has left, the model prints statistics from the `tellers`
+# resource:
+#
+# - **allocation:** how many tellers were busy, weighted by time;
+# - **queue length:** how many customers were waiting, weighted by time, with a
+#   plot of its history;
+# - **wait time:** how long each customer waited for a teller, with a histogram.
+#
+# ## Running it
+#
+# The example needs Distributions and Plots. From the repository's root folder,
+# in the package REPL (type `]`):
+#
+# ```
+# pkg> activate --temp
+# pkg> dev .
+# pkg> add Distributions Plots
+# ```
+#
+# Then, at the Julia prompt:
+#
+# ```julia
+# include("examples/Process-Based-Bank-Model.jl")
+# ```
 
 using SimEngine
 using Plots         # enables SimEngine's plot_history

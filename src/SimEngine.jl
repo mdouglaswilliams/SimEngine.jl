@@ -17,7 +17,8 @@ using Printf: @printf
 # Plotting (plot_history) lives in a package extension, ext/SimEnginePlotsExt.jl,
 # loaded when Plots.jl is loaded too
 
-# Public API. Not exported on purpose: wait and schedule (Base exports both),
+# Public API. Not exported on purpose: wait and schedule (Base exports both;
+# hold is the exported name for SimEngine.wait),
 # mean/variance/stddev (they clash with Statistics.jl; use v.stats.mean etc.),
 # the queues (they clash with DataStructures.jl), @send/@accept (not ready),
 # and internal machinery, which stays reachable as SimEngine.name.
@@ -31,7 +32,7 @@ export start_simulation, stop_simulation, current_time, current_trace,
        current_trace!
 
 # Process control (inside a process)
-export work, suspend, interrupt, resume
+export work, hold, suspend, interrupt, resume
 
 # Resources
 export Resource, request, release
