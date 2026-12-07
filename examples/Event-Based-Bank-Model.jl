@@ -1,4 +1,55 @@
-# SimEngine.jl Event-Based Discrete-Event Simulation Example
+# # Event-Based Bank Model
+#
+# A SimEngine.jl example of a bank with **two tellers** and a **single queue**,
+# built from events only. The model keeps track of which tellers are busy and
+# who is waiting itself, without processes or a `Resource`. Compare
+# `Process-Based-Bank-Model.jl`, where SimEngine does that bookkeeping.
+#
+# ## The model
+#
+# | Parameter | Value |
+# |---|---|
+# | Tellers | `N_TELLERS = 2` |
+# | Time between arrivals | Exponential, mean `MEAN_INTERARRIVAL_TIME = 4.0` |
+# | Service time | Uniform on [`MIN_SERVICE_TIME`, `MAX_SERVICE_TIME`] = [2.0, 10.0] |
+# | Customers | `n = 100`, set by `run_simulation(100)` at the end |
+# | Random seed | `SEED = 42`, so every run gives the same results |
+#
+# ## The events
+#
+# Four events move each customer through the bank:
+#
+# 1. **`generate(i, n)`** creates customer `i`, schedules its `arrival` now, and
+#    schedules the next `generate` after an exponential time, until `n`
+#    customers have arrived.
+# 2. **`arrival(customer)`** starts `service` now if a teller is free, and
+#    otherwise puts the customer in `teller_queue`.
+# 3. **`service(teller, customer)`** marks the teller as busy and schedules the
+#    customer's `departure` after a uniform service time.
+# 4. **`departure(teller, customer)`** frees the teller, or, if anyone is
+#    waiting, starts serving the first customer in the queue now.
+#
+# ## Results
+#
+# When every customer has left, the model prints the statistics of the queue
+# length, weighted by time, and plots its history.
+#
+# ## Running it
+#
+# The example needs Distributions and Plots. From the repository's root folder,
+# in the package REPL (type `]`):
+#
+# ```
+# pkg> activate --temp
+# pkg> dev .
+# pkg> add Distributions Plots
+# ```
+#
+# Then, at the Julia prompt:
+#
+# ```julia
+# include("examples/Event-Based-Bank-Model.jl")
+# ```
 
 using SimEngine
 using SimEngine: FifoQueue, enqueue!, dequeue!  # queues aren't exported

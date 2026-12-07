@@ -33,6 +33,7 @@ current_trace!
 
 ```@docs
 work
+hold
 suspend
 interrupt
 resume

@@ -1,4 +1,74 @@
-# SimEngine.jl Harbor Model
+# # Harbor Model
+#
+# A SimEngine.jl example of a harbor where ships arrive to be unloaded at a
+# dock with **room for two ships** and **two cranes**. A ship alone at the
+# dock uses both cranes and unloads twice as fast. When a second ship docks,
+# they share the cranes, one each. Ships that find the dock full wait in a
+# queue.
+#
+# The model shows how to change a process's timing from outside it: the
+# harbor master `interrupt`s a ship that is unloading, changes the time it has
+# left, and `resume`s it.
+#
+# ## The model
+#
+# | Parameter | Value |
+# |---|---|
+# | Dock | room for 2 ships, with 2 cranes |
+# | Time between arrivals | Exponential, mean `MEAN_INTERARRIVAL_TIME = 4/3` days |
+# | Unloading time with one crane | Uniform on [`MIN_UNLOADING_TIME`, `MAX_UNLOADING_TIME`] = [1.0, 2.5] days |
+# | Length of the run | 80 days, ended by the `stop_sim` event |
+# | Random seed | `SEED = 42`, so every run gives the same results |
+#
+# ## The processes and the harbor master
+#
+# 1. **`scheduler()`**, a process, starts a new `ship` after each exponential
+#    time between arrivals, for as long as the run lasts.
+# 2. **`ship(i)`**, a process, draws its unloading time with one crane and
+#    asks the harbor master to dock. If the dock is full, it joins `queue` and
+#    suspends itself until it's let in. It then unloads, leaves the dock, and
+#    records its time in the harbor in `cycle_time`.
+# 3. **`harbor_master(ship, action)`**, an ordinary function the ships call,
+#    moves the cranes:
+#    - A ship **arriving** at an empty dock gets both cranes, so its unloading
+#      time is halved.
+#    - A ship arriving when one ship is already docked takes a crane from it,
+#      so the docked ship's remaining time is doubled.
+#    - A ship **leaving** with no ships waiting gives its crane to the ship
+#      still docked, so that ship's remaining time is halved.
+#    - A ship leaving with ships waiting lets the first one in, which starts
+#      unloading now with one crane.
+#
+# Each ship keeps its unloading time in its process store
+# (`current_process_store!`), so the harbor master can change it before the
+# ship starts unloading.
+#
+# ## Results
+#
+# After 80 days, `stop_sim` prints how many ships were unloaded, the minimum,
+# maximum and average time a ship spent in the harbor (waiting and unloading),
+# and the average and maximum number of ships waiting. It plots the history of
+# the queue and stops the simulation.
+#
+# ## Running it
+#
+# The example needs Distributions and Plots. From the repository's root folder,
+# in the package REPL (type `]`):
+#
+# ```
+# pkg> activate --temp
+# pkg> dev .
+# pkg> add Distributions Plots
+# ```
+#
+# Then, at the Julia prompt:
+#
+# ```julia
+# include("examples/Harbor-Model.jl")
+# ```
+#
+# To watch every ship's state change, remove the `#` before
+# `current_trace!(true)` in `run_simulation`.
 
 using SimEngine
 # Not exported: the queues, the process store, and notices

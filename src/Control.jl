@@ -187,35 +187,48 @@ end
 # Simulation control routines
 
 "Let `delay` time units pass in the current process: the shared part of
-[`work`](@ref) and `SimEngine.wait`."
+[`work`](@ref), [`hold`](@ref) and `SimEngine.wait`."
 function wait_or_work(delay::Real)
     if isnothing(current_process())
-        error("work and wait must be called within a process")
+        error("work, hold and wait must be called within a process")
     end
     delay >= 0 ||
-        throw(ArgumentError("work and wait need a delay of 0 or more, got $delay"))
+        throw(ArgumentError("work, hold and wait need a delay of 0 or more, " *
+                            "got $delay"))
     process_state!(current_process(), :working)
     @schedule in delay current_process()
     yieldto(control_task())
 end
 
 """
-    SimEngine.wait(delay::Real)
-
-The same as [`work`](@ref), for when the process is waiting rather than
-working. It isn't exported, because `Base` exports a different `wait`.
-"""
-wait(delay::Real) = wait_or_work(delay)
-
-"""
     work(delay::Real)
 
 Let `delay` time units pass in the current process: the process stops here,
 other events and processes run, and it continues at `current_time() + delay`.
-`delay` can't be negative. Call it from a process only. Another event or process can take the process
-off the clock with [`interrupt`](@ref).
+`delay` can't be negative. Call it from a process only. Another event or
+process can take the process off the clock with [`interrupt`](@ref).
+
+[`hold`](@ref) does the same, for when the process is waiting rather than
+working.
 """
 work(delay::Real) = wait_or_work(delay)
+
+"""
+    hold(delay::Real)
+
+The same as [`work`](@ref), for when the process is waiting rather than
+working, for example a customer browsing or a machine cooling down. The name
+comes from Simula, where `hold` lets simulated time pass in a process.
+"""
+hold(delay::Real) = wait_or_work(delay)
+
+"""
+    SimEngine.wait(delay::Real)
+
+Another name for [`hold`](@ref). It isn't exported, because `Base` exports a
+different `wait`; extending that one would change it for every package.
+"""
+wait(delay::Real) = wait_or_work(delay)
 
 """
     StopSimulation <: Exception
