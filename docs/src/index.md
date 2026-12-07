@@ -50,6 +50,8 @@ scheduled, in time order, until nothing is left or the simulation is stopped.
 
 ## Where next
 
+- New to simulation? **[Background](background.md)** introduces modeling and
+  simulation, the kinds of simulation, and where SimEngine fits.
 - The **Manual** explains each part of a model, with examples:
   [events and scheduling](manual/events.md), [processes](manual/processes.md),
   [resources](manual/resources.md),
