@@ -9,6 +9,7 @@ folder has complete models:
 | [Event-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Event-Based-Bank-Model.jl) | The same bank written with events only: arrivals, services and departures, with the tellers and a FIFO queue managed by hand |
 | [Mixed-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Mixed-Bank-Model.jl) | The same bank with events for the arrivals and processes for the customers |
 | [Harbor-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
+| [Simple-Send-Accept.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages. These macros aren't exported or finished yet, so the example imports them by name |
 
 The three bank models follow the event-based and process-based approaches, and
 a mix of the two, described in
