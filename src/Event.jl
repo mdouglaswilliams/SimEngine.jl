@@ -11,22 +11,22 @@
 # information.
 
 """
-    Event
+    CallName(f, args, kwargs)
 
-Represents a discrete event in a simulation.
+The name of an event or process made by [`@event`](@ref) or [`@process`](@ref):
+the function name `f`, a tuple of positional argument values, and a tuple of
+`name => value` pairs for the keyword arguments. The string, such as
+`"arrive(Bob, 3; priority=2)"`, is built only when it is needed, for tracing
+or printing, so creating events and processes stays fast.
 
-# Fields
-- `name::String`: the name of the event (used in tracing)
-- `proc::Function`: the function to be executed
+The arguments are shown as they are when the name is read, which for a mutable
+argument may differ from when the event or process was created.
 """
-struct Event <: ActiveElement
-    name::String
-    proc::Function
+struct CallName{A<:Tuple, K<:Tuple}
+    f::String
+    args::A
+    kwargs::K
 end
-
-"Prints the event name to the IO stream."
-Base.show(io::IO, event::Event) =
-    print(io, "Event $(event.name)")
 
 """
     _call_name(f, args, kwargs)
@@ -41,6 +41,35 @@ function _call_name(f::String, args::Tuple, kwargs::Tuple)
     kws = join(map(((k, v),) -> string(k, "=", v), kwargs), ", ")
     return string(f, "(", pos, "; ", kws, ")")
 end
+
+Base.string(name::CallName) = _call_name(name.f, name.args, name.kwargs)
+Base.print(io::IO, name::CallName) = print(io, string(name))
+
+"""
+    Event
+
+Represents a discrete event in a simulation.
+
+# Fields
+- `name::String`: the name of the event (used in tracing)
+- `proc::Function`: the function to be executed
+
+An event made by an [`@event`](@ref) function keeps its function name and
+argument values, and builds its name from them only when `name` is read, for
+example when it is traced or printed.
+"""
+struct Event <: ActiveElement
+    name::Union{String, CallName}
+    proc::Function
+end
+
+# `name` is always read as a String; see CallName
+Base.getproperty(event::Event, field::Symbol) =
+    field === :name ? string(getfield(event, :name)) : getfield(event, field)
+
+"Prints the event name to the IO stream."
+Base.show(io::IO, event::Event) =
+    print(io, "Event $(event.name)")
 
 """
     _arg_value(arg, macroname)
@@ -61,7 +90,7 @@ end
 
 Split the arguments `xs` of a call signature, as captured by `f_Symbol(xs__)`,
 into the expressions that yield, inside the generated function, the positional
-argument values and the `name => value` keyword pairs, for [`_call_name`](@ref).
+argument values and the `name => value` keyword pairs, for a [`CallName`](@ref).
 
 Positional, typed, default, slurped (`xs...`) and keyword arguments are
 supported. `macroname` (e.g. `"@event"`) is used in error messages.
@@ -126,7 +155,7 @@ macro event(sig, body)
     fname = string(f)   # Computed once, at macro expansion time
     quote
         $(esc(sig)) =
-            Event(_call_name($fname, ($(argvals...),), ($(kwvals...),)),
+            Event(CallName($fname, ($(argvals...),), ($(kwvals...),)),
                   @thunk $(esc(body)))
     end
 end

@@ -43,6 +43,9 @@ Represents a process in a simulation.
       is on, or `nothing`. It makes checking for a process scheduled twice
       instant.
 
+A process made by a [`@process`](@ref) function builds its name only when
+`name` is read, as an event does (see [`Event`](@ref)).
+
 # States
 - `:created`: the process has been created but is not yet running
 - `:active`: the process is running
@@ -55,7 +58,7 @@ Represents a process in a simulation.
 - `:terminated`: the process has terminated
 """
 mutable struct Process <: ActiveElement
-    name::String
+    name::Union{String, CallName}   # read as a String; see Event
     state::Symbol
     task::Task
     notice::Notice
@@ -64,7 +67,7 @@ mutable struct Process <: ActiveElement
     response::Any
     storage::IdDict{Symbol, Any}
     scheduled_in::Any               # a Simulation (defined later) or nothing
-    function Process(form::String, task::Task)
+    function Process(form::Union{String, CallName}, task::Task)
         x = new(form,
                 :created,
                 task)
@@ -77,6 +80,9 @@ mutable struct Process <: ActiveElement
         return x
     end
 end
+
+Base.getproperty(process::Process, field::Symbol) =
+    field === :name ? string(getfield(process, :name)) : getfield(process, field)
 
 "Return the value of the property key for the specified process."
 process_store(process::Process, key::Symbol) = process.storage[key]
@@ -126,7 +132,7 @@ macro process(sig, body)
     fname = string(f)   # Computed once, at macro expansion time
     quote
         $(esc(sig)) =
-            Process(_call_name($fname, ($(argvals...),), ($(kwvals...),)),
+            Process(CallName($fname, ($(argvals...),), ($(kwvals...),)),
                     @task begin
                         try
                             $(esc(body))

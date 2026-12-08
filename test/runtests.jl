@@ -259,6 +259,74 @@ end
         @test sort([x, y]) == [y, x]
     end
 
+    @testset "the future event list gives notices back in order" begin
+        Notice = SimEngine.Notice
+        heap = SimEngine.EventHeap()
+        # Times with many ties, scheduled in a scrambled order
+        times = [Float64(mod(7i, 13) ÷ 2) for i in 1:500]
+        all = [Notice(t, nothing) for t in times]
+        foreach(n -> SimEngine.event_schedule(n, heap), all)
+        @test SimEngine.notices(heap) == sort(all)
+        out = Notice[]
+        while (n = SimEngine._pop_live!(heap)) !== nothing
+            push!(out, n)
+        end
+        @test out == sort(all)                  # by time, ties first in, first out
+        @test SimEngine._pop_live!(heap) === nothing
+    end
+
+    @testset "an interrupted process's entry is skipped" begin
+        # j is on the future event list until 10. Interrupted at 2, its heap
+        # entry stays but is stale: the run doesn't wake it at 10
+        empty!(RUN)
+        out = Ref{Any}(nothing)
+        listed = Ref{Any}(nothing)
+        @simulation begin
+            j = longjob()
+            @schedule at 0.0 j
+            @schedule at 2.0 snatch(j, out)
+            @schedule at 3.0 Event("look", () -> (listed[] =
+                map(n -> n.element, SimEngine.notices(
+                    SimEngine.current_simulation().future_event_list))))
+            start_simulation()
+        end
+        @test RUN == ["2.0: snatched"]
+        @test listed[] == []
+        @test out[].time == 8.0
+
+        # A process resumed with a notice of its own making can be interrupted
+        # again, and interrupting one that is due now explains the error
+        empty!(RUN)
+        err = Ref{Any}(nothing)
+        left = Ref{Any}(nothing)
+        @simulation begin
+            n = napper()
+            @schedule at 0.0 n
+            @schedule at 1.0 Event("rouse", () -> SimEngine.resume(n, Notice(5.0, n)))
+            @schedule at 2.0 snatch(n, out)
+            @schedule at 3.0 Event("again", () -> begin
+                left[] = out[].time
+                @schedule now n
+                err[] = try SimEngine.interrupt(n) catch e; e end
+            end)
+            start_simulation()
+        end
+        @test left[] == 4.0                     # due at 6, interrupted at 2
+        @test err[] isa ArgumentError
+        @test RUN == ["2.0: snatched", "3.0: napper wakes"]
+    end
+
+    @testset "names are built when they're read" begin
+        e = arrive("Bob", 3)
+        @test getfield(e, :name) isa SimEngine.CallName
+        @test e.name == "arrive(Bob, 3)"
+        p = customer("Ann", 2)
+        @test getfield(p, :name) isa SimEngine.CallName
+        @test p.name == "customer(Ann, 2)"
+        @test sprint(show, p) == "Process customer(Ann, 2) [created]"
+        @test Event("manual", () -> 1).name == "manual"
+    end
+
     @testset "@event creates events without running them" begin
         empty!(LOG)
         e = arrive("Bob", 3)

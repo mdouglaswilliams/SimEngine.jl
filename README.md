@@ -487,6 +487,15 @@ Then open `docs/build/index.html`. The build runs every example in the
 manual, so an example that breaks fails the build. CI builds the
 documentation for every pull request.
 
+[benchmark/event_list.jl](benchmark/event_list.jl) times the run loop with
+different numbers of pending events, and the cost of creating an event. Run it
+from the repository's root folder, and compare results on the same machine
+only:
+
+```
+julia --project=. benchmark/event_list.jl
+```
+
 Julia loads a package once per session, so changes to SimEngine's source don't
 show up in a session that has already loaded it. Load
 [Revise.jl](https://github.com/timholy/Revise.jl) first, with `using Revise`,

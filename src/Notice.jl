@@ -31,7 +31,9 @@ Notices are ordered by `time`, and notices with the same `time` are ordered by
       nothing (as a placeholder)
 - `seq::UInt64`: the insertion number, which breaks ties between notices with
       the same `time`. It is reassigned each time the notice is put on the
-      future event list, so ties run in the order they were scheduled.
+      future event list, so ties run in the order they were scheduled, and is
+      0 while the notice is on the now event list or has been taken off the
+      future event list by [`interrupt`](@ref).
 
 [`interrupt`](@ref) returns a process's notice, and [`resume`](@ref) takes one.
 To resume a suspended process, which has no notice to hand, make one with

@@ -1,0 +1,125 @@
+#  ____  _           _____             _               _ _   |  Julia Simulation Engine
+# / ___|(_)_ __ ___ | ____|_ __   __ _(_)_ __   ___   (_) |  |
+# \___ \| | '_ ` _ \|  _| | '_ \ / _` | | '_ \ / _ \  | | |  |  M. Douglas Williams
+#  ___) | | | | | | | |___| | | | (_| | | | | |  __/_ | | |  |  and other contributors
+# |____/|_|_| |_| |_|_____|_| |_|\__, |_|_| |_|\___(_)/ |_|  |
+#                                |___/              |__/     |
+#
+# A hybrid discrete-event and continuous simulation engine and language in Julia.
+#
+# Licensed under the MIT License. See LICENSE.md file in the project root for full license
+# information.
+
+
+# The future event list is a binary min-heap. Each entry keeps the time and
+# insertion number its notice had when it was added, so the heap's order never
+# changes under it, and ties run first in, first out, as in a sorted list.
+
+"""
+    HeapEntry
+
+An entry in an [`EventHeap`](@ref): a notice, with the `time` and `seq` it had
+when it was added.
+"""
+struct HeapEntry
+    time::Float64
+    seq::UInt64
+    notice::Notice
+end
+
+Base.isless(a::HeapEntry, b::HeapEntry) =
+    a.time < b.time || (a.time == b.time && a.seq < b.seq)
+
+"""
+    _live(entry::HeapEntry)
+
+Return `true` unless the entry is stale: a process notice that has since been
+taken off the future event list by [`interrupt`](@ref), or put back on it with
+a new insertion number. Stale entries stay in the heap, and are skipped when
+they reach the top, so taking a process off the list costs nothing.
+"""
+_live(entry::HeapEntry) =
+    !(entry.notice.element isa Process) || entry.notice.seq == entry.seq
+
+"""
+    EventHeap
+
+The future event list: a binary min-heap of notices, earliest first, ties in
+the order they were scheduled. Adding a notice and taking the next one both
+take time proportional to the logarithm of the list's length.
+"""
+struct EventHeap
+    entries::Vector{HeapEntry}
+end
+
+EventHeap() = EventHeap(HeapEntry[])
+
+"Add `notice` to the heap, with its current time and insertion number."
+function Base.push!(heap::EventHeap, notice::Notice)
+    entries = heap.entries
+    push!(entries, HeapEntry(notice.time, notice.seq, notice))
+    _sift_up!(entries, length(entries))
+    return heap
+end
+
+"""
+    _pop_live!(heap::EventHeap)
+
+Remove and return the earliest notice that isn't stale, or `nothing` if there
+is none.
+"""
+function _pop_live!(heap::EventHeap)
+    entries = heap.entries
+    while !isempty(entries)
+        entry = _pop_min!(entries)
+        _live(entry) && return entry.notice
+    end
+    return nothing
+end
+
+"""
+    notices(heap::EventHeap)
+
+Return the notices in the heap that aren't stale, earliest first. Takes time
+proportional to the heap's length; for inspecting the list, not for running
+it.
+"""
+notices(heap::EventHeap) =
+    [entry.notice for entry in sort(filter(_live, heap.entries))]
+
+function _sift_up!(entries::Vector{HeapEntry}, i::Int)
+    entry = entries[i]
+    while i > 1
+        parent = i >> 1
+        entry < entries[parent] || break
+        entries[i] = entries[parent]
+        i = parent
+    end
+    entries[i] = entry
+    return nothing
+end
+
+function _sift_down!(entries::Vector{HeapEntry}, i::Int)
+    n = length(entries)
+    entry = entries[i]
+    while (child = 2i) <= n
+        if child < n && entries[child + 1] < entries[child]
+            child += 1
+        end
+        entries[child] < entry || break
+        entries[i] = entries[child]
+        i = child
+    end
+    entries[i] = entry
+    return nothing
+end
+
+function _pop_min!(entries::Vector{HeapEntry})
+    top = entries[1]
+    last = pop!(entries)
+    if !isempty(entries)
+        entries[1] = last
+        _sift_down!(entries, 1)
+    end
+    return top
+end

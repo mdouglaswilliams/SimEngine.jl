@@ -48,6 +48,8 @@ remove!
 
 ```@docs
 Notice
+EventHeap
+CallName
 simulation
 current_simulation
 ```
