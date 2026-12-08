@@ -53,6 +53,11 @@ queue when [`start_simulation`](@ref) returns, for example when the run is
 stopped at a time limit, has the time it has waited so far recorded then, so
 the longest waits aren't left out.
 
+The histories keep every change of value, for [`plot_history`](@ref), so they
+grow for as long as the simulation runs. For long runs that don't need plots,
+create the resource with `history = false`, for example
+`Resource(2, "tellers"; history = false)`, to keep the statistics only.
+
 Here is a bank with two tellers and 100 customers. Service takes between 2 and
 10 time units, and customers arrive on average every 4:
 
