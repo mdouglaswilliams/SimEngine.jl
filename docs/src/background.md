@@ -402,3 +402,44 @@ nothing # hide
 
 These are the numbers worked out by hand above. The bank examples run the same model
 with random arrival and service times for 100 customers.
+
+## Why Julia
+
+Julia suits SimEngine because a discrete-event engine needs two things that
+usually pull against each other: code that is easy to write and read, and a run
+loop fast enough for millions of events. Julia gives both. Models read almost
+like pseudocode, and the JIT compiler turns them into native code that runs
+close to C speed, so you don't end up with a slow scripting front end over a
+compiled core. Julia's tasks are lightweight coroutines that can switch
+directly with `yieldto`, and they map onto the process-based approach, so each
+customer, teller or machine can be written as an ordinary sequential function
+that waits and resumes. Macros like `@process` and `@simulation` hide the
+scheduling details. The rest of the ecosystem, including plotting, statistics,
+random number generation and documentation, works with the engine without glue
+code.
+
+- **Speed without a second language:** The run loop, event list and resource
+  queues are written in Julia and compiled to native code. You don't need to
+  rewrite hot paths in C or C++, and type-stable code keeps dispatch overhead
+  low.
+- **Coroutines built in:** Julia's tasks let a process suspend in the middle of
+  a function and resume later. That's what lets SimEngine offer process-based
+  modeling without threads or callback chains.
+- **Macros for a modeling language:** [`@event`](@ref), [`@process`](@ref), [`@schedule`](@ref) and
+  [`@simulation`](@ref) give SimEngine a compact modeling syntax that still compiles to
+  plain Julia, so errors and stack traces point at the user's own code.
+- **Multiple dispatch:** Generic functions such as [`request`](@ref), [`release`](@ref) and
+  [`plot_history`](@ref) can be extended for new types without changing the engine.
+- **Package extensions:** Plots support lives in a separate extension that
+  loads only when Plots does, so the core package stays light.
+- **Numerical and statistics libraries:** Distributions.jl and the `Random`
+  standard library give models good random-variate generation right next to
+  the model, as the examples show.
+- **Reproducibility:** Seeded random number generators and Julia's package
+  manager, with `Project.toml` and `Manifest.toml`, make it easy to rerun a
+  model exactly.
+- **Interactive work:** The REPL, Pluto and Jupyter let modelers build up a
+  model step by step, look at its state and plot results in the same session.
+- **Documentation and testing:** Documenter runs the examples in this manual
+  when the docs are built, so they're checked against the current code every
+  time.
