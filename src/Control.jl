@@ -11,17 +11,15 @@
 # information.
 
 """
-    event_schedule(notice::Notice, event_list::Array{Notice, 1})
+    event_schedule(notice::Notice, event_list::EventHeap)
 
-Add a notice to the given event list. This routine keeps the event list in
-sorted (ascending) order. The notice gets a new insertion number, so notices
-with the same time run in the order they were scheduled, even when a notice
-(such as a process's) is scheduled more than once.
+Add a notice to the given future event list. The notice gets a new insertion
+number, so notices with the same time run in the order they were scheduled,
+even when a notice (such as a process's) is scheduled more than once.
 """
-function event_schedule(notice::Notice, event_list::Array{Notice, 1})
+function event_schedule(notice::Notice, event_list::EventHeap)
     notice.seq = _next_seq()
-    index = searchsortedfirst(event_list, notice, lt=islessorequal)
-    insert!(event_list, index, notice)
+    push!(event_list, notice)
     return notice.element
 end
 
@@ -46,6 +44,14 @@ _check_schedulable(::Simulation, _) = nothing     # events can be scheduled free
 _listed!(process::Process, sim) = (process.scheduled_in = sim; nothing)
 _listed!(_, _) = nothing
 
+# A notice going on an event list becomes its process's own, so interrupt
+# finds it. A notice on the now list has insertion number 0, so a process is on
+# the future event list exactly when it is listed and its notice's isn't 0.
+_owns!(process::Process, notice::Notice) = (process.notice = notice; nothing)
+_owns!(_, _) = nothing
+_on_future_list(sim, process::Process) =
+    process.scheduled_in === sim && process.notice.seq != 0
+
 """
     schedule(notice::Notice)
     schedule(sim::Simulation, notice::Notice)
@@ -59,6 +65,7 @@ function schedule(sim::Simulation, notice::Notice)
     notice.time >= sim.time ||
         error("event time ($(notice.time)) less than simulation time ($(sim.time))")
     _listed!(notice.element, sim)
+    _owns!(notice.element, notice)
     event_schedule(notice, sim.future_event_list)
 end
 
@@ -73,7 +80,9 @@ schedule_now(notice::Notice) = schedule_now(_sim(), notice)
 function schedule_now(sim::Simulation, notice::Notice)
     _check_schedulable(sim, notice.element)
     notice.time = sim.time
+    notice.seq = 0
     _listed!(notice.element, sim)
+    _owns!(notice.element, notice)
     push!(sim.now_event_list, notice)
     return notice.element
 end
@@ -90,7 +99,9 @@ schedule_immediate(notice::Notice) = schedule_immediate(_sim(), notice)
 function schedule_immediate(sim::Simulation, notice::Notice)
     _check_schedulable(sim, notice.element)
     notice.time = sim.time
+    notice.seq = 0
     _listed!(notice.element, sim)
+    _owns!(notice.element, notice)
     pushfirst!(sim.now_event_list, notice)
     return notice.element
 end
@@ -301,16 +312,11 @@ function start_simulation()
     sim.error = nothing
     sim.running = true
     while sim.running
-        # Check now event list
-        if !isempty(sim.now_event_list)
-            notice = popfirst!(sim.now_event_list)
-        # Check future event list
-        elseif !isempty(sim.future_event_list)
-            notice = popfirst!(sim.future_event_list)
-        # Otherwise, there are no more events
-        else
-            break
-        end
+        # The now event list first, then the future event list; when both are
+        # empty, there are no more events
+        notice = isempty(sim.now_event_list) ?
+            _pop_live!(sim.future_event_list) : popfirst!(sim.now_event_list)
+        isnothing(notice) && break
         sim.notice = notice
         element = notice.element
         _listed!(element, nothing)   # off the list
@@ -406,11 +412,9 @@ Throws an `ArgumentError` for a process that is doing neither.
 """
 function interrupt(process::Process)
     sim = _sim()
-    ndx = findfirst(notice -> notice.element === process,
-                    sim.future_event_list)
-    if !isnothing(ndx)
-        notice = sim.future_event_list[ndx]
-        deleteat!(sim.future_event_list, ndx)
+    if _on_future_list(sim, process)
+        notice = process.notice
+        notice.seq = 0               # its heap entry is now stale, and skipped
         _listed!(process, nothing)
         notice.time -= current_time()
     elseif process.state === :delayed && _leave_queue!(sim, process)

@@ -28,7 +28,8 @@ simulation.
 - `process::Union{Process, Nothing}`: the process currently being executed or
       nothing
 - `now_event_list::Array{Notice, 1}`: the now event list
-- `future_event_list::Array{Notice, 1}`: the future event list
+- `future_event_list::EventHeap`: the future event list, a binary heap (see
+      [`EventHeap`](@ref))
 - `control_task::Task`: the task executing the simulation
 - `monitors::Array{Function, 1}`: functions called as the simulation runs
 - `status::Union{Nothing, Bool}`: the status of the last stop (see
@@ -49,7 +50,7 @@ mutable struct Simulation
     notice::Union{Notice, Nothing}
     process::Union{Process, Nothing}
     now_event_list::Array{Notice, 1}
-    future_event_list::Array{Notice, 1}
+    future_event_list::EventHeap
     control_task::Task
     monitors::Array{Function, 1}
     status::Union{Nothing, Bool}
@@ -61,7 +62,7 @@ mutable struct Simulation
                        nothing,                      # notice
                        nothing,                      # process
                        Array{Notice, 1}(undef, 0),   # now_event_list
-                       Array{Notice, 1}(undef, 0),   # future_event_list
+                       EventHeap(),                  # future_event_list
                        current_task(),               # control_task
                        Array{Function, 1}(undef, 0), # monitors
                        nothing,                      # status

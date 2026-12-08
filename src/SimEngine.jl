@@ -87,6 +87,7 @@ include("Notice.jl")
 include("Event.jl")
 include("Activity.jl")
 include("Process.jl")
+include("EventList.jl")
 
 # Include the simulation framework
 
