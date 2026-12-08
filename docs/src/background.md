@@ -443,3 +443,11 @@ code.
 - **Documentation and testing:** Documenter runs the examples in this manual
   when the docs are built, so they're checked against the current code every
   time.
+
+### Origins
+
+SimEngine's module docstring tells where it comes from and why Julia was chosen:
+
+```@docs
+SimEngine
+```

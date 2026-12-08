@@ -10,6 +10,27 @@
 # Licensed under the MIT License. See LICENSE.md file in the project root for full license
 # information.
 
+"""
+SimEngine is a reimplementation of the [Racket Simulation Collection](https://planet.racket-lang.org/display.ss?package=simulation.plt&owner=williams)
+into the Julia programming language. The Simulation Collection implements a hybrid
+discrete and continuous event simulation engine for developing simulation models in
+Racket (formerly known as PLT Scheme). The Simulation Collection:
+
+- Provides a process-based, discrete event simulation engine.
+- Provides a robust interprocess communications mechanism.
+- Supports combined discrete and continuous simulation models.
+- Provides automatic data collection and associated graphics.
+- Is designed to facilitate construction of component-based simulation models.
+- Is written in, and provides access to, the Racket programming language.
+
+Julia was chosen because it supports metaprogramming (i.e., macros) -- which are required
+to implement Domain Specific Languages (DSLs) --, tasks -- as a mechanism to retain local
+scope information for processes, extensive statistics and random number facilities, and
+a robust differential equation support -- required for continuous simulations.  However,
+SimEngine requires a completely different underlying simulation architecture since Julia
+does not support Scheme-style continuations, which are used by the Simulation Collection
+to implement processes.
+"""
 module SimEngine
 
 using MacroTools: @capture, splitarg
