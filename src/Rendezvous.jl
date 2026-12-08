@@ -48,6 +48,39 @@ function rendezvous(process::Process)
 end
 
 """
+    _accepts(process::Process, name::Symbol)
+
+Return `true` if `process` is waiting in [`@accept`](@ref) for a message called
+`name`, and isn't already scheduled to take one.
+"""
+_accepts(process::Process, name::Symbol) =
+    process.state === :accepting && isnothing(process.scheduled_in) &&
+    any(acceptor -> acceptor.name === name, process.acceptors)
+
+"""
+    _await_rendezvous(process::Process)
+
+Wait in `process`, in the `:accepting` state, until a message one of its
+acceptors takes is in its queue, and return that message and acceptor. A
+message already queued is taken at once, without waiting.
+"""
+function _await_rendezvous(process::Process)
+    while true
+        message, acceptor, accepted = rendezvous(process)
+        accepted && return (message, acceptor)
+        process_state!(process, :accepting)
+        yieldto(control_task())
+    end
+end
+
+"Send `response` to the sender of `message` and let it continue now."
+function _reply!(message::Message, response)
+    message.caller.response = response
+    @schedule immediate message.caller
+    return nothing
+end
+
+"""
     _accept(process::Process, name::Symbol)
 
 Wait until `process` receives a message called `name`, then reschedule its
@@ -57,15 +90,9 @@ sender with a `nothing` response and return the sender. Used by the
 function _accept(process::Process, name::Symbol)
     # A new array each time, so processes never share their acceptors
     process.acceptors = [Acceptor(name, nothing)]
-    while true
-        message, _, accepted = rendezvous(process)
-        if accepted
-            message.caller.response = nothing
-            @schedule immediate message.caller
-            return message.caller
-        end
-        yieldto(control_task())
-    end
+    message, _ = _await_rendezvous(process)
+    _reply!(message, nothing)
+    return message.caller
 end
 
 """
@@ -77,6 +104,11 @@ response.
 
 `caller` is set, in the enclosing scope, to the process instance that sent the
 message, and is also the value of the `@accept` expression.
+
+If no such message is waiting, the process waits for one in the `:accepting`
+state. Messages with other names stay queued for a later `@accept`. A waiting
+process can be taken out of the wait with [`interrupt`](@ref); when it is
+resumed, it waits again.
 """
 macro accept(caller::Symbol, sig)
     @capture(sig, f_Symbol()) ||
@@ -91,40 +123,53 @@ end
         <body>
     end
 
-Accept a message from `caller` with the given `signature`.
-
-The `caller` will be bound to the process instance that sent the message.
+Accept a message from `caller` with the given `signature`, run the body, and
+send its value to the sender as the response. The sender waits until the body
+has finished, so the body can take simulated time, for example with
+[`work`](@ref). The value of the `@accept` expression is the response.
 
 The `signature` is <name>(<arg>...) where `name` is the name associated with
 the message and the `arg`s are bound to the corresponding values in the
-message.
+message. `caller` is bound, in the body, to the process that sent it.
+
+The process waits for the message as with `@accept` without a body.
 """
 macro accept(caller::Symbol, sig, body)
     @capture(sig, f_Symbol(xs__)) ||
-        throw(ArgumentError("second argument must be a signature, " *
-                            "given $sig"))
+        throw(ArgumentError("@accept: the second argument must be a " *
+                            "signature such as add(x, y), given $sig"))
     name = QuoteNode(f)
     args = Expr(:tuple, caller, xs...)
     proc = Expr(:->, args, body)
     quote
-        let acceptors = [Acceptor($name, $(esc(proc)))]
-            current_process().acceptors = acceptors
-        end
-        while true
-            message, acceptor, accepted = rendezvous(current_process())
-            if accepted
-                if !isnothing(acceptor.proc)
-                    message.caller.response = acceptor.proc(message.args...)
-                else
-                    message.caller.response = nothing
-                end
-                @schedule immediate message.caller
-                break
-            else
-                yieldto(control_task())
-            end
+        let process = current_process()
+            # A new array each time, so processes never share their acceptors
+            process.acceptors = [Acceptor($name, $(esc(proc)))]
+            message, acceptor = _await_rendezvous(process)
+            response = acceptor.proc(message.args...)
+            _reply!(message, response)
+            response
         end
     end
+end
+
+"""
+    _send(sender::Process, callee::Process, name::Symbol, args::Vector{Any})
+
+Put the message `name(args...)` in the queue of `callee`, wake `callee` if it
+is waiting in [`@accept`](@ref) for it, and wait in `sender`, in the
+`:delayed` state, until it is accepted. Return the response.
+"""
+function _send(sender::Process, callee::Process, name::Symbol, args::Vector{Any})
+    callee === sender &&
+        throw(ArgumentError("$sender can't send $name to itself"))
+    callee.state === :terminated &&
+        throw(ArgumentError("$callee has terminated, so it can't accept $name"))
+    push!(callee.queue, Message(current_time(), sender, name, args))
+    _accepts(callee, name) && @schedule immediate callee
+    process_state!(sender, :delayed)
+    yieldto(control_task())
+    return sender.response
 end
 
 """
@@ -134,35 +179,31 @@ Send the message `name(args...)` from the current process to the process
 `callee`, and wait until `callee` accepts it with [`@accept`](@ref). Returns
 the response: the value of the `@accept` body, or `nothing` for an `@accept`
 without a body. Must be called within a process.
+
+The message waits in `callee`'s queue until `callee` reaches an `@accept` for
+it, so sending doesn't disturb a process that is working, holding or
+suspended. Sending to a process that has terminated, or to the sending process
+itself, throws an `ArgumentError`.
 """
 macro send(callee, sig)
     if !(isa(callee, Symbol) ||
          isa(callee, Expr))
-        throw(ArgumentError("first argument must be a symbol or expression, " *
-                            "given $callee"))
+        throw(ArgumentError("@send: the first argument must be a symbol or " *
+                            "expression, given $callee"))
     end
     if !(isa(sig, Expr) &&
              sig.head === :call &&
              length(sig.args) > 0 &&
              isa(sig.args[1], Symbol))
-        throw(ArgumentError("second argument must be a signature, " *
-                            "given $sig"))
+        throw(ArgumentError("@send: the second argument must be a signature " *
+                            "such as add(2, 3), given $sig"))
     end
     name = QuoteNode(sig.args[1])
     quote
-        if isnothing(current_process())
-            error("@send must be called within a process")
-        end
-        let callee_process = $(esc(callee)),
-            message = Message(current_time(),
-                              current_process(),
-                              $name,
-                              [current_process(), $(esc.(sig.args[2:end])...)])
-            push!(callee_process.queue, message)
-            process_state!(current_process(), :delayed)
-            @schedule immediate callee_process
-            yieldto(control_task())
-            current_process().response
+        let sender = current_process()
+            isnothing(sender) && error("@send must be called within a process")
+            _send(sender, $(esc(callee)), $name,
+                  Any[sender, $(esc.(sig.args[2:end])...)])
         end
     end
 end

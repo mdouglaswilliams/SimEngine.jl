@@ -397,6 +397,10 @@ Interrupt the execution of a waiting process and return its notice, to pass to
   again: it takes a free unit or joins the back of the queue. Its wait, from
   its first request, is recorded once it gets a unit. A process that is never
   resumed has simply left the queue, for example a customer who gives up.
+- A process waiting in `SimEngine.@accept` for a message stops waiting, and
+  the notice's `time` is 0. Resumed, it waits again, and takes at once a
+  message that arrived meanwhile. Messages sent to it while it is interrupted
+  stay in its queue.
 
 Throws an `ArgumentError` for a process that is doing neither.
 """
@@ -412,10 +416,13 @@ function interrupt(process::Process)
     elseif process.state === :delayed && _leave_queue!(sim, process)
         notice = process.notice
         notice.time = 0.0
+    elseif process.state === :accepting && isnothing(process.scheduled_in)
+        notice = process.notice
+        notice.time = 0.0
     else
         throw(ArgumentError("$process is not waiting on the future event " *
-                            "list or for a resource, so it can't be " *
-                            "interrupted"))
+                            "list, for a resource or for a message, so it " *
+                            "can't be interrupted"))
     end
     process_state!(process, :interrupted)
     return notice

@@ -111,6 +111,68 @@ end
     out[] = u
 end
 
+
+# Processes for the message-passing tests below
+using SimEngine: @send, @accept
+@process adder() begin
+    r = @accept c add(x, y) begin
+        work(1.0)                       # the body can take time
+        x + y
+    end
+    note("replied $r")
+end
+@process asker(p) begin
+    r = @send p add(2, 3)
+    note("got $r")
+end
+@process doorman(out) begin
+    out[] = @accept caller knock()
+    note("let in")
+end
+@process knocker(p, d) begin
+    hold(d)
+    r = @send p knock()
+    note("knocked, got $(repr(r))")
+end
+@process busyman() begin
+    work(10.0)
+    note("busy done")
+    @accept c knock()
+    note("busy let in")
+end
+@process napper() begin
+    SimEngine.suspend()
+    note("napper wakes")
+    @accept c knock()
+    note("napper let in")
+end
+@process picky() begin
+    @accept c second()
+    note("got second")
+    @accept c first()
+    note("got first")
+end
+@process messenger(p, d, which) begin
+    hold(d)
+    which === :first ? (@send p first()) : (@send p second())
+    note("$which accepted")
+end
+@process greeter(n) begin
+    work(5.0)
+    for _ in 1:n
+        @accept c hello(who) begin
+            note("greets $who")
+        end
+    end
+end
+@process visitor(p, who, d) begin
+    hold(d)
+    @send p hello(who)
+end
+@process selfish() begin
+    @send SimEngine.current_process() knock()
+end
+
 # Processes and events for the Resource tests below
 using SimEngine: Resource, @with_resource, Queue, FifoQueue, LifoQueue
 @process shopper(r, name, d) begin
@@ -922,6 +984,144 @@ end
         err = try plot_history(Variable(1.0)) catch e; e end
         @test err isa ArgumentError
         @test occursin("history = true", err.msg)
+    end
+
+    @testset "@send and @accept pass messages and responses" begin
+        empty!(RUN)
+        @simulation begin
+            a = adder()
+            @schedule at 0.0 a
+            @schedule at 0.0 asker(a)
+            start_simulation()
+        end
+        @test RUN == ["1.0: replied 5", "1.0: got 5"]   # after the body's work
+
+        empty!(RUN)
+        out = Ref{Any}(nothing)
+        states = Ref{Any}(nothing)
+        k = @simulation begin
+            d = doorman(out)
+            k = knocker(d, 2.0)
+            @schedule at 0.0 d
+            @schedule at 0.0 k
+            @schedule at 1.0 Event("look", () -> (states[] = (d.state, k.state)))
+            start_simulation()
+            k
+        end
+        @test states[] == (:accepting, :working)   # d waits for a message
+        @test out[] === k                          # @accept's value is the caller
+        @test RUN == ["2.0: let in", "2.0: knocked, got nothing"]
+    end
+
+    @testset "a message waits until the receiver accepts it" begin
+        # Sent while the receiver works: it is accepted when the work is done
+        empty!(RUN)
+        @simulation begin
+            b = busyman()
+            @schedule at 0.0 b
+            @schedule at 0.0 knocker(b, 1.0)
+            start_simulation()
+        end
+        @test RUN == ["10.0: busy done", "10.0: busy let in",
+                      "10.0: knocked, got nothing"]
+
+        # A suspended receiver isn't woken by a message, only by its wake-up
+        empty!(RUN)
+        @simulation begin
+            n = napper()
+            @schedule at 0.0 n
+            @schedule at 0.0 knocker(n, 1.0)
+            @schedule at 5.0 Event("wake", () -> @schedule now n)
+            start_simulation()
+        end
+        @test RUN == ["5.0: napper wakes", "5.0: napper let in",
+                      "5.0: knocked, got nothing"]
+
+        # A message with another name doesn't wake the receiver, and stays
+        # queued for a later @accept
+        empty!(RUN)
+        state = Ref{Any}(nothing)
+        @simulation begin
+            p = picky()
+            @schedule at 0.0 p
+            @schedule at 0.0 messenger(p, 1.0, :first)
+            @schedule at 0.0 messenger(p, 2.0, :second)
+            @schedule at 1.5 Event("look", () -> (state[] = p.state))
+            start_simulation()
+        end
+        @test state[] === :accepting
+        @test RUN == ["2.0: got second", "2.0: got first",
+                      "2.0: first accepted", "2.0: second accepted"]
+
+        # Messages are accepted in the order they were sent
+        empty!(RUN)
+        @simulation begin
+            g = greeter(3)
+            @schedule at 0.0 g
+            @schedule at 0.0 visitor(g, "c", 3.0)
+            @schedule at 0.0 visitor(g, "a", 1.0)
+            @schedule at 0.0 visitor(g, "b", 2.0)
+            start_simulation()
+        end
+        @test RUN == ["5.0: greets a", "5.0: greets b", "5.0: greets c"]
+    end
+
+    @testset "interrupt takes a process out of an @accept wait" begin
+        # Interrupted at 1, sent a message at 2 that waits in its queue, and
+        # resumed at 3, when it takes the message at once
+        empty!(RUN)
+        out = Ref{Any}(nothing)
+        note_ = Ref{Any}(nothing)
+        state = Ref{Any}(nothing)
+        @simulation begin
+            d = doorman(out)
+            @schedule at 0.0 d
+            @schedule at 0.0 knocker(d, 2.0)
+            @schedule at 1.0 snatch(d, note_)
+            @schedule at 2.5 Event("look", () -> (state[] = (d.state, note_[].time)))
+            @schedule at 3.0 Event("back", () -> SimEngine.resume(d, note_[]))
+            start_simulation()
+        end
+        @test state[] == (:interrupted, 0.0)
+        @test RUN == ["1.0: snatched", "3.0: let in", "3.0: knocked, got nothing"]
+    end
+
+    @testset "@send and @accept explain their errors" begin
+        failure(body) = try
+            @simulation body()
+            nothing
+        catch e
+            e isa TaskFailedException ? e.task.exception : e
+        end
+        # To a process that has terminated
+        pe = failure(() -> begin
+            i = idle()
+            @schedule at 0.0 i
+            @schedule at 0.0 knocker(i, 1.0)
+            start_simulation()
+        end)
+        @test pe isa SimEngine.ProcessError
+        @test pe.exception isa ArgumentError
+        @test occursin("has terminated, so it can't accept knock", pe.exception.msg)
+        # To itself
+        pe = failure(() -> begin
+            @schedule at 0.0 selfish()
+            start_simulation()
+        end)
+        @test occursin("can't send knock to itself", pe.exception.msg)
+        # From an event
+        e = failure(() -> begin
+            d = doorman(Ref{Any}(nothing))
+            @schedule at 0.0 d
+            @schedule at 1.0 Event("send", () -> @send d knock())
+            start_simulation()
+        end)
+        @test e == ErrorException("@send must be called within a process")
+        # Bad signatures
+        @test_throws ArgumentError @macroexpand @accept c notacall
+        @test_throws ArgumentError @macroexpand @accept c knock(x)
+        @test_throws ArgumentError @macroexpand @accept c notacall begin 1 end
+        @test_throws ArgumentError @macroexpand @send p notacall
     end
 end
 
