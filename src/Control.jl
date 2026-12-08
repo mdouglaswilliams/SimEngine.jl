@@ -53,7 +53,7 @@ _listed!(_, _) = nothing
 Schedule the notice on the future event list for the specified simulation,
 which defaults to the current simulation.
 """
-schedule(notice::Notice) = schedule(current_simulation, notice)
+schedule(notice::Notice) = schedule(_sim(), notice)
 function schedule(sim::Simulation, notice::Notice)
     _check_schedulable(sim, notice.element)
     notice.time >= sim.time ||
@@ -69,7 +69,7 @@ end
 Schedule the notice on the now event list for the specified simulation, which
 defaults to the current simulation. The notice is added at the end of the list.
 """
-schedule_now(notice::Notice) = schedule_now(current_simulation, notice)
+schedule_now(notice::Notice) = schedule_now(_sim(), notice)
 function schedule_now(sim::Simulation, notice::Notice)
     _check_schedulable(sim, notice.element)
     notice.time = sim.time
@@ -86,7 +86,7 @@ Schedule the notice on the now event list for the specified simulation, which
 defaults to the current simulation. The notice is added at the beginning of the
 list.
 """
-schedule_immediate(notice::Notice) = schedule_immediate(current_simulation, notice)
+schedule_immediate(notice::Notice) = schedule_immediate(_sim(), notice)
 function schedule_immediate(sim::Simulation, notice::Notice)
     _check_schedulable(sim, notice.element)
     notice.time = sim.time
@@ -158,7 +158,7 @@ macro schedule(sym::Symbol, arg, expr)
             let element = $(esc(expr))
                 if isa(element, Process)
                     # Check before changing the notice, which may be on a list
-                    _check_schedulable(current_simulation, element)
+                    _check_schedulable(_sim(), element)
                     element.notice.time = $(esc(arg))
                     schedule(element.notice)
                 else
@@ -172,7 +172,7 @@ macro schedule(sym::Symbol, arg, expr)
             let element = $(esc(expr))
                 if isa(element, Process)
                     # Check before changing the notice, which may be on a list
-                    _check_schedulable(current_simulation, element)
+                    _check_schedulable(_sim(), element)
                     element.notice.time = current_time() + $(esc(arg))
                     schedule(element.notice)
                 else
@@ -243,8 +243,41 @@ end
 
 "Record a stop of the current simulation with the given status."
 function _stopped!(e::StopSimulation)
-    current_simulation.status = e.status
-    current_simulation.running = false
+    sim = _sim()
+    sim.status = e.status
+    sim.running = false
+    return nothing
+end
+
+"""
+    ProcessError <: Exception
+
+The error [`start_simulation`](@ref) throws when a process fails: an
+exception escaped the body of `process` at simulated `time`. `exception` and
+`backtrace` are the original error and where it happened.
+
+Like any error in a [`@simulation`](@ref) body, it reaches the caller of
+`@simulation` wrapped in a `TaskFailedException`; `err.task.exception` is the
+`ProcessError`.
+"""
+struct ProcessError <: Exception
+    process::Process
+    time::Float64
+    exception::Any
+    backtrace::Any
+end
+
+function Base.showerror(io::IO, e::ProcessError)
+    print(io, "ProcessError: process ", e.process.name, " failed at time ",
+          e.time, ":\n")
+    showerror(io, e.exception, e.backtrace)
+end
+
+"Record the failure of the current process and stop the current simulation."
+function _failed!(exception, backtrace)
+    sim = _sim()
+    sim.error = ProcessError(sim.process, sim.time, exception, backtrace)
+    sim.running = false
     return nothing
 end
 
@@ -254,58 +287,72 @@ end
 This is the main simulation loop. It runs events and processes in time order
 until there are none left or the simulation is stopped, and returns the status
 given to [`stop_simulation`](@ref), or `nothing`.
+
+An error in an event stops the run and is rethrown. An error in a process
+stops the run too, and is thrown as a [`ProcessError`](@ref), which names the
+process.
+
+When the run ends, each process still waiting for a [`Resource`](@ref) has the
+time it has waited so far recorded in the resource's `wait` variable.
 """
 function start_simulation()
-    current_simulation.status = nothing
-    current_simulation.running = true
-    while current_simulation.running
+    sim = _sim()
+    sim.status = nothing
+    sim.error = nothing
+    sim.running = true
+    while sim.running
         # Check now event list
-        if !isempty(current_simulation.now_event_list)
-            current_simulation.notice =
-                popfirst!(current_simulation.now_event_list)
+        if !isempty(sim.now_event_list)
+            notice = popfirst!(sim.now_event_list)
         # Check future event list
-        elseif !isempty(current_simulation.future_event_list)
-            current_simulation.notice =
-                popfirst!(current_simulation.future_event_list)
+        elseif !isempty(sim.future_event_list)
+            notice = popfirst!(sim.future_event_list)
         # Otherwise, there are no more events
         else
             break
         end
-        _listed!(current_simulation.notice.element, nothing)   # off the list
+        sim.notice = notice
+        element = notice.element
+        _listed!(element, nothing)   # off the list
         # Update the simulation time
-        current_simulation.time =
-            current_simulation.notice.time
+        sim.time = notice.time
         # If it is a simple event, execute the event
-        if isa(current_notice().element, Event)
-            if current_trace()
-                @printf( "%9.3f: %s\n", current_time(),
-                         current_notice().element)
+        if element isa Event
+            if sim.trace
+                @printf("%9.3f: %s\n", sim.time, element)
             end
             try
-                current_notice().element.proc()
+                element.proc()
             catch e
                 e isa StopSimulation || rethrow()
                 _stopped!(e)
             end
         # If it is process, yield to that process's task (a process that stops
-        # the simulation records the stop itself; see @process)
-        elseif isa(current_notice().element, Process)
-            current_simulation.process =
-                current_simulation.notice.element
+        # the simulation or fails records it itself; see @process)
+        elseif element isa Process
+            sim.process = element
             # A terminated process's task is parked for good in its finally
             # block, and switching to it would never return, so fail instead
-            current_process().state === :terminated &&
-                error("$(current_process()) has terminated, so it can't run again")
-            process_state!(current_process(), :active)
-            yieldto(current_simulation.process.task)
+            element.state === :terminated &&
+                error("$element has terminated, so it can't run again")
+            process_state!(element, :active)
+            yieldto(element.task)
+            if !isnothing(sim.error)
+                err = sim.error
+                sim.error = nothing
+                sim.notice = nothing
+                sim.process = nothing
+                throw(err)
+            end
         else
             error("Event is not an Event or Process")
         end
-        current_simulation.notice = nothing
-        current_simulation.process = nothing
+        sim.notice = nothing
+        sim.process = nothing
     end
-    current_simulation.running = false
-    return current_simulation.status
+    sim.running = false
+    _record_pending_waits!(sim)
+    return sim.status
 end
 
 """
@@ -340,20 +387,36 @@ end
 """
     interrupt(process::Process)
 
-Interrupt the execution of a waiting process: remove its notice from the future
-event list and return the notice, with its `time` set to the time remaining.
-Pass the notice to [`resume`](@ref) to continue the process later.
+Interrupt the execution of a waiting process and return its notice, to pass to
+[`resume`](@ref) to continue the process later.
+
+- A process that is working or holding (see [`work`](@ref)) is taken off the
+  future event list, and the notice's `time` is set to the time remaining.
+- A process waiting for a [`Resource`](@ref) is taken out of the resource's
+  queue, and the notice's `time` is 0. Resumed, it asks for the resource
+  again: it takes a free unit or joins the back of the queue. Its wait, from
+  its first request, is recorded once it gets a unit. A process that is never
+  resumed has simply left the queue, for example a customer who gives up.
+
+Throws an `ArgumentError` for a process that is doing neither.
 """
 function interrupt(process::Process)
+    sim = _sim()
     ndx = findfirst(notice -> notice.element === process,
-                    current_simulation.future_event_list)
-    isnothing(ndx) &&
+                    sim.future_event_list)
+    if !isnothing(ndx)
+        notice = sim.future_event_list[ndx]
+        deleteat!(sim.future_event_list, ndx)
+        _listed!(process, nothing)
+        notice.time -= current_time()
+    elseif process.state === :delayed && _leave_queue!(sim, process)
+        notice = process.notice
+        notice.time = 0.0
+    else
         throw(ArgumentError("$process is not waiting on the future event " *
-                            "list, so it can't be interrupted"))
-    notice = current_simulation.future_event_list[ndx]
-    deleteat!(current_simulation.future_event_list, ndx)
-    _listed!(process, nothing)
-    notice.time -= current_time()
+                            "list or for a resource, so it can't be " *
+                            "interrupted"))
+    end
     process_state!(process, :interrupted)
     return notice
 end
@@ -363,9 +426,13 @@ end
 
 Resume the execution of a suspended or interrupted process. `notice.time` is
 the time remaining, as [`interrupt`](@ref) leaves it, so the process continues
-that long after the current time.
+that long after the current time. `notice` must be the process's own notice
+(`notice.element === process`); otherwise an `ArgumentError` is thrown.
 """
 function resume(process::Process, notice::Notice)
+    notice.element === process ||
+        throw(ArgumentError("the notice is for $(notice.element), not " *
+                            "$process, so it can't resume it"))
     process_state!(process, :working)
     notice.time += current_time()
     schedule(notice)

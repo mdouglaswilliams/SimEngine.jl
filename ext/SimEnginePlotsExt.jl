@@ -19,15 +19,23 @@ using SimEngine
 using SimEngine: AccumulatedHistory, TalliedHistory
 using Plots: plot, bar, histogram, savefig
 
+"Throw an `ArgumentError` if a tallied history has no values to plot."
+function _check_values(hist::TalliedHistory)
+    isempty(hist.data) &&
+        throw(ArgumentError("the history has no values to plot yet"))
+    return nothing
+end
+
 "Plot an accumulated history with an optional title and save to file."
-function SimEngine.plot_history(hist::AccumulatedHistory;
+function SimEngine.plot_history(hist::AccumulatedHistory{T};
                                 file::Union{String, Nothing} = nothing,
-                                title::String = "History")
+                                title::String = "History") where {T<:Real}
     println("Displaying $title plot")
     flush(stdout)
+    # Two points per value, at the start and the end of the time it lasted
     t = 0.0
-    x = []
-    y = []
+    x = sizehint!(Float64[], 2 * length(hist.data))
+    y = sizehint!(T[], 2 * length(hist.data))
     for (value, duration) in zip(hist.data, hist.durations)
         push!(x, t); push!(y, value)
         t += duration
@@ -51,6 +59,7 @@ save to file.
 function SimEngine.plot_history(hist::TalliedHistory{T};
                                 file::Union{String, Nothing}=nothing,
                                 title::String="Histogram") where {T<:Integer}
+    _check_values(hist)
     low, high = extrema(hist.data) # minimum and maximum data values
     n = high-low+1 # range of data values
     histo = zeros(Int64,n) # empty histogram
@@ -79,6 +88,7 @@ save to file.
 function SimEngine.plot_history(hist::TalliedHistory{T};
                                 file::Union{String, Nothing}=nothing,
                                 title::String="Histogram") where {T<:Real}
+    _check_values(hist)
     # Build the histogram
     p = histogram(hist.data, bins=100, title=title,
                   xlabel="Value", ylabel="Count",

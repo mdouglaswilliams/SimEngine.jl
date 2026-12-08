@@ -110,6 +110,10 @@ state whose body runs later, as a task, when the simulation starts it. The
 process name is the call with its argument values, e.g. `customer(Bob, 3)`, and
 is used in tracing.
 
+An error that escapes the body stops the simulation, and
+[`start_simulation`](@ref) throws it as a [`ProcessError`](@ref) that names
+the process.
+
 Positional, typed, default, slurped (`xs...`) and keyword arguments are
 supported, as in [`@event`](@ref). Signatures with `where` clauses or
 return-type annotations are not.
@@ -128,11 +132,12 @@ macro process(sig, body)
                             if e isa StopSimulation
                                 _stopped!(e)
                             else
-                                showerror(stdout, e, catch_backtrace())
+                                # start_simulation throws it as a ProcessError
+                                _failed!(e, catch_backtrace())
                             end
                         finally
                             process_state!(current_process(), :terminated)
-                            yieldto(current_simulation.control_task)
+                            yieldto(_sim().control_task)
                         end
                     end)
     end

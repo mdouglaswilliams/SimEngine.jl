@@ -43,7 +43,7 @@ mutable struct Variable{T<:Real}
                          data=:accumulate,
                          history=false,
                          stats=true) where {T<:Real}
-        sim = current_simulation
+        sim = current_simulation()
         start = isnothing(sim) ? 0.0 : sim.time
         if data == :none
             return new(value, start, nothing, nothing, sim)
@@ -63,7 +63,7 @@ mutable struct Variable{T<:Real}
                          data=:accumulate,
                          history=false,
                          stats=true) where {T<:Real}
-        sim = current_simulation
+        sim = current_simulation()
         start = isnothing(sim) ? 0.0 : sim.time
         if data == :none
             return new(zero(T), start, nothing, nothing, sim)
@@ -90,7 +90,7 @@ Return the time of the simulation `var` follows, or `nothing` if it has not
 been used in a simulation. A running simulation becomes the one it follows.
 """
 function _clock(var::Variable)
-    sim = current_simulation
+    sim = current_simulation()
     if !isnothing(sim)
         setfield!(var, :sim, sim)
     else
@@ -206,9 +206,10 @@ function plot_history(var::Variable;
                       file::Union{String, Nothing}=nothing,
                       title="History")
     history = var.history
-    if !isnothing(history)
-        plot_history(history, file=file, title=title)
-    end
+    isnothing(history) &&
+        throw(ArgumentError("the variable keeps no history to plot: create " *
+                            "it with history = true"))
+    plot_history(history, file=file, title=title)
     return nothing
 end
 
