@@ -428,7 +428,8 @@ notice. That includes:
 - `SimEngine.current_process` and the process store, which lets a process keep
   its own data. The harbor example uses both.
 - message passing between processes, `SimEngine.@send` and
-  `SimEngine.@accept`, which isn't ready for use yet.
+  `SimEngine.@accept`, which isn't finished yet.
+  [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) shows a simple use.
 
 ## Examples
 
@@ -438,6 +439,7 @@ notice. That includes:
 | [Event-Based-Bank-Model.jl](examples/Event-Based-Bank-Model.jl) | The same bank written with events only: arrivals, services and departures, with the tellers and a FIFO queue managed by hand |
 | [Mixed-Bank-Model.jl](examples/Mixed-Bank-Model.jl) | The same bank with events for the arrivals and processes for the customers, who use a `Resource` for the tellers |
 | [Harbor-Model.jl](examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
+| [Simple-Send-Accept.jl](examples/Simple-Send-Accept.jl) | Ten processes sharing a lock server process, with `@send` and `@accept` passing `lock()` and `unlock()` messages. These macros aren't exported or finished yet, so the example imports them by name |
 
 The three bank models follow the event-based and process-based approaches, and
 a mix of the two, described in the
