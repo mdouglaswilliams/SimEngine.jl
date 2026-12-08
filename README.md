@@ -16,8 +16,12 @@ SimEngine is in early development. The API may change, and the package isn't
 in the Julia General registry yet.
 
 The [documentation](https://mdouglaswilliams.github.io/SimEngine.jl/dev/) has a
-background on modeling and simulation, a full manual and an API reference. This
-README is a shorter tour.
+full manual and an API reference. Its
+[Background](https://mdouglaswilliams.github.io/SimEngine.jl/dev/background/)
+page introduces modeling and simulation and the event-, activity- and
+process-based approaches to discrete-event simulation. It works through a
+small bank by hand, and then gets the same numbers with SimEngine. This README
+is a shorter tour.
 
 ## Contents
 
@@ -392,6 +396,11 @@ notice. That includes:
 | [Event-Based-Bank-Model.jl](examples/Event-Based-Bank-Model.jl) | The same bank written with events only: arrivals, services and departures, with the tellers and a FIFO queue managed by hand |
 | [Mixed-Bank-Model.jl](examples/Mixed-Bank-Model.jl) | The same bank with events for the arrivals and processes for the customers, who use a `Resource` for the tellers |
 | [Harbor-Model.jl](examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
+
+The three bank models follow the event-based and process-based approaches, and
+a mix of the two, described in the
+[Background](https://mdouglaswilliams.github.io/SimEngine.jl/dev/background/#Approaches-to-discrete-event-simulation)
+page. SimEngine doesn't support the activity-based approach yet.
 
 Each example is seeded, so it gives the same results every run. The examples
 need Distributions and Plots. To run one, open Julia in the repository's root

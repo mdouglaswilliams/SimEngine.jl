@@ -10,6 +10,12 @@ folder has complete models:
 | [Mixed-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Mixed-Bank-Model.jl) | The same bank with events for the arrivals and processes for the customers |
 | [Harbor-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Harbor-Model.jl) | Ships sharing two cranes at a dock. A ship arriving or leaving interrupts the docked ship and resumes it with its remaining time doubled or halved |
 
+The three bank models follow the event-based and process-based approaches, and
+a mix of the two, described in
+[Approaches to discrete-event simulation](background.md#Approaches-to-discrete-event-simulation).
+[The bank example in SimEngine](background.md#The-bank-example-in-SimEngine)
+is a small, deterministic version of the same bank that you can check by hand.
+
 Each example is seeded, so it gives the same results every run. The examples
 need Distributions and Plots. To run one, open Julia in the repository's root
 folder and set up a temporary environment in the package REPL, which you open

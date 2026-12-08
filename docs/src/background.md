@@ -20,27 +20,7 @@ Although the terms 'modeling' and 'simulation' are often used as synonyms within
 disciplines that apply M&S as a tool, within the discipline of M&S they are treated as
 separate concepts.
 
-```text
-      _________________________
-     /                         \
-    |  Modeling and Simulation  |
-     \_________________________/
-          |               |
-          |               |
-    subdiscipline         |
-          |               |
-      ____v_____          |
-     /          \         |
-    |  Modeling  |  subdiscipline
-     \__________/         |
-              |           |
-              |           |
-            __v___________v__
-           /                 \
-          |     Simulation    |
-           \_________________/
-
-```
+![Modeling and Simulation discipline](figures/M_and_S.png)
 
 ### Modeling
 
@@ -63,23 +43,7 @@ to the analysis it is to support. Irrelevant details should be ignored, and rele
 details should be abstracted to the appropriate level. A taxonomy of models is shown
 below.
 
-```text
-                                _____________
-                               /             \
-                              |     model     |
-                               \______________/
-                                  |  |  |  |
-        +-------------------------+  |  |  +-------------------------+
-        |                            |  |                            |
-        |                  +---------+  +------+                     |
-        |                  |                   |                     |
-  ______v_____        _____v____        _______v______        _______v_______
- /            \      /          \      /              \      /               \
-|  conceptual  |    |  physical  |    |  mathematical  |    |  computational  |
-|     model    |    |    model   |    |      model     |    |      model      |
- \____________/      \__________/      \______________/      \_______________/
-
-```
+![Model taxonomy](figures/model_taxonomy.png)
 
 A *conceptual model* is a model used to describe a system concept for the purposes of
 concept exploration and elaboration. No formal representation is required — although such
@@ -105,84 +69,16 @@ over time and possibly space.
 A *simulation* is a computational model that abstracts time, and possibly space, in some
 specific manner.
 
-```text
-      _______
-     /       \
-    |  model  |
-     \_______/
-         |
-         |
-  _______v_______
- /               \
-|  computational  |
-|      model      |
- \_______________/
-         |
-         |
-    _____v______
-   /            \
-  |  simulation  |
-   \____________/
-
-```
+![Simulation](figures/simulation.png)
 
 Other types of models support the development of simulations by supplying concepts, data,
 and equations.
 
-```text
-                                _____________
-                               /             \
-                              |     model     |
-                               \______________/
-                                  |  |  |  |
-        +-------------------------+  |  |  +-------------------------+
-        |                            |  |                            |
-        |                  +---------+  +------+                     |
-        |                  |                   |                     |
-  ______v_____        _____v____        _______v______        _______v_______
- /            \      /          \      /              \      /               \
-|  conceptual  |    |  physical  |    |  mathematical  |    |  computational  |
-|     model    |    |    model   |    |      model     |    |      model      |
- \____________/      \__________/      \______________/      \_______________/
-         .                 .                   .                     |
-      concepts           data              equations                 |
-         .                 .                   .                     |
-         .                 +.........+  +......+                     |
-         .                           .  .                            |
-         +........................+  +  +  +-------------------------+
-                                  .  .  .  |
-                                __v__v__v__v__
-                               /              \
-                              |   simulation   |
-                               \______________/
-
-```
+![Model types](figures/model_types.png)
 
 A taxonomy of simulations based on the method of time abstraction is shown below.
 
-```text
-                               ____________
-                              /            \
-                             |  simulation  |
-                              \____________/
-                                  |  |  |
-           +----------------------+  |  +-----------------+
-           |                         |                    |
-  _________v_________        ________v_______        _____v______
- /                   \      /                \      /            \
-|  (fixed) time step  |    |  discrete event  |    |  continuous  |
-|      simulation     |    |    simulation    |    |  simulation  |
- \___________________/      \________________/      \____________/
-                                     |                    |
-                                     +-------+      +-----+
-                                             |      |
-                                           __v______v___
-                                          /             \
-                                         |    hybrid     |
-                                         |  simulation   |
-                                          \_____________/
-
-```
+![Simulation taxonomy](figures/simulation_taxonomy.png)
 
 A *(fixed) time step* simulation advances time by either fixed or varying time steps and
 executes the complete model at each time step. The model is specified in terms of time or
@@ -250,32 +146,7 @@ A *sample* is the outcome of an experiment.
 Our primary focus is on how we — as computer scientists — can support the Modeling and
 Simulation and Analysis domains in the use of simulations for decision making.
 
-```text
-                                  __________________
-                                 /                  \
-                                |  Computer Science  |
-                                 \__________________/
-                                     |   |   |   |
-                                     |   |   |   |
-        +----------------------------+   |   |   +-------------------------+
-        |                      +---------+   +--------+                    |
-        |                      |                      |                    |
-  ______v______        ________v________        ______v______        ______v_______
- /             \      /                 \      /             \      /              \
-|  Programming  |    |  Algorithms and   |    |  Programming  |    |   Artificial   |
-|               |    |  Data Structures  |    |   Languages   |    |  Intelligence  |
- \_____________/      \_________________/      \_____________/      \______________/
-                                                    |   |
-                                                    |   |
-                                               +----+   +----------+
-                                               |                   |
-                                            ___v___        ________v________
-                                           /       \      /                 \
-                                          |  Julia  |    |  Domain Specific  |
-                                          |         |    |     Languages     |
-                                           \_______/      \_________________/
-
-```
+![Computer Science taxonomy](figures/CS_taxonomy.png)
 
 We won't specifically define these subdisciplines of Computer Science. We assume readers
 are familiar with programming, algorithms and data structures, and programming
@@ -302,6 +173,174 @@ simulations.
 
 Mathematics underlies all of the above disciplines to some extent.
 
+## Discrete-Event Simulation
+
+A *discrete-event simulation* advances time in arbitrary time steps and only executes the
+event(s) scheduled for that time. This is the type of simulation most often used for
+process or system analysis. One or more event lists maintain a list of the events
+scheduled to be executed.
+
+A discrete-event simulation is generally more efficient than a (fixed) time step
+simulation for two reasons:
+
+1. the control mechanism can skip (potentially large chunks of) simulated time between
+   events, and
+2. only the code for the event(s) scheduled at the simulated time is executed — as
+   opposed to the whole model.
+
+Finally, a (fixed) time step simulation can easily be developed and executed using a
+discrete-event simulation control strategy.
+
+### Example: a bank with two tellers and a single queue
+
+The following is a queuing model of a (simplified) bank with two tellers and a single
+queue. Customers arriving first enter the queue. When a teller is idle, they call the
+customer at the head of the queue, who exits the queue and is served by the teller. The
+customer exits when they finish their transaction.
+
+![Two teller bank model](figures/bank_model.png)
+
+Consider an observation of this system for a brief period of time with seven customers.
+
+![Time line of customers](figures/timeline.png)
+
+We will consider the period covered by this observation as 16 minutes (9:01 through 9:17).
+[This isn't the only possible observation period. For example, one could have considered
+it as having started 9:00.]
+
+There are a number of quantitative measures or metrics we can compute from this data.
+
+#### Mean interarrival time and mean arrival rate
+
+The mean interarrival time is the time between the arrival of the first customer and the
+last customer divided by the number of customers minus one. [We subtract one because we
+are measuring the time between the arrivals.] In our case, the time between the arrival of
+the first customer and the last customer is 9:10 – 9:01 = 9 minutes, divided by
+(7 – 1) = 6. This gives us a mean interarrival time of 1.5 minutes / customer. The mean
+arrival rate is the reciprocal of the mean interarrival time and is 0.67
+customers / minute.
+
+#### Average queue length
+
+The average queue length is the accumulated queue length divided by the total time. To
+compute the accumulated queue length, we note the queue lengths over time.
+
+![Plot of queue length](figures/queue_length.png)
+
+The accumulated queue length is computed by summing the queue length over time.
+
+```text
+9:01 – 9:04 = 0 people × 3 minutes = 0 people minutes
+9:04 – 9:05 = 1 person × 1 minute  = 1 person minute
+9:05 – 9:06 = 2 people × 1 minute  = 2 people minutes
+9:06 – 9:08 = 1 person × 2 minutes = 2 people minutes
+9:08 – 9:10 = 2 people × 2 minutes = 4 people minutes
+9:10 – 9:11 = 3 people × 1 minute  = 3 people minutes
+9:11 – 9:14 = 2 people × 3 minutes = 6 people minutes
+9:14 – 9:15 = 1 person × 1 minute  = 1 person minute
+9:15 – 9:17 = 0 people × 2 minutes = 0 people minutes
+```
+
+So, the average queue length = accumulated queue length / total time = 19 people minutes
+/ 16 minutes = 1.19 people.
+
+#### Average wait time
+
+The average customer wait time is the total customer wait time divided by the number of
+customers. The lengths of the dashed lines in the time line are the individual customer
+wait times. The total customer wait time is 0 + 0 + 2 + 2 + 4 + 6 + 5 = 19 minutes.
+Therefore, the average customer wait time is 19 / 7 = 2.71 minutes.
+
+#### Teller utilization
+
+The teller utilization for each teller is the time the teller is busy with a customer
+divided by the total time and is generally expressed as a percentage. The utilization for
+teller 1 is 16 minutes / 16 minutes = 100% since teller 1 is busy for the entire
+observation period. The utilization for teller 2 is 13 minutes / 16 minutes = 81%.
+
+The total teller utilization is (16 minutes + 13 minutes) / (2 × 16 minutes) = 90.6%.
+
+#### The events
+
+As stated earlier, a discrete-event simulation advances time in arbitrary time steps and
+only executes the event(s) scheduled for that time. In the example above, the times at
+which events are executed and the specific events involved are:
+
+```text
+9:01  Arrive(C1), Service(T1, C1)
+9:02  Arrive(C2), Service(T2, C2)
+9:04  Arrive(C3)
+9:05  Arrive(C4)
+9:06  Depart(C2), Service(T2, C3)
+9:07  Arrive(C5), Depart(C1), Service(T1, C4)
+9:08  Arrive(C6)
+9:10  Arrive(C7)
+9:11  Depart(C3), Service(T2, C5)
+9:14  Depart(C5), Service(T2, C6)
+9:15  Depart(C4), Depart(C6), Service(T1, C7)
+9:17  Depart(C7)
+```
+
+### Approaches to discrete-event simulation
+
+The following is a taxonomy of discrete-event simulations.
+
+![Discrete event simulation taxonomy](figures/discrete_event_taxonomy.png)
+
+#### Event-based approach
+
+An *event* is an occurrence that signals a change in the state of the system. These are
+the shapes in the time line above. Specifically, there are three different event classes
+depicted:
+
+1. customer arrivals as squares,
+2. teller services customer as triangles, and
+3. customer departures as circles.
+
+An event-based approach consists of a collection of event classes. Each event class models
+a state change and is responsible for scheduling subsequent, dependent events.
+
+An event instance is a unique occurrence of an event at a specified time and with specific
+arguments.
+
+**Pros:** most easily implemented (as a control strategy), can be implemented in any
+modern programming language, very flexible.
+
+**Cons:** can be more difficult to program the simulation.
+
+#### Activity-based approach
+
+An *activity* is some (potentially) time-consuming action performed by the process or
+system. These are the individual line segments in the time line above. There are two
+different activity classes depicted:
+
+1. the time (possibly zero) spent in the queue, and
+2. the service time for the teller to process the customer's transaction.
+
+An activity can be represented as a starting event, a duration, and an ending event. The
+duration is typically a stochastic function.
+
+An activity-based approach can also be implemented as an activity network where the nodes
+are the activities and the links are subsequent activities. This is very useful for
+simulation of manufacturing processes.
+
+**Pros:** lends itself to a networked structure.
+
+**Cons:** can be less efficient since there may be more primitive events — because we may
+need to split a single event across two activities (end one and start the next).
+
+#### Process-based approach
+
+A *process* models the life cycle of a process or system. These are the complete lines —
+arrival through departure — in the time line above. There is only one process depicted:
+the customer process. [Typically the teller is modeled as a resource.]
+
+**Pros:** basically the easiest to program — from a simulation perspective, can subsume
+event-based or activity-based approaches.
+
+**Cons:** requires more advanced language structures (e.g., co-routines or tasks), which
+may be inefficient.
+
 ## Where SimEngine fits
 
 SimEngine is a discrete-event simulation engine, and its macros form a small
@@ -316,6 +355,50 @@ domain-specific language embedded in Julia. The terms above map onto it like thi
 | Statistical analysis | [`Variable`](@ref)s and resources collect statistics as the simulation runs; [`print_stats`](@ref) and [`plot_history`](@ref) report them |
 | Monte Carlo runs | Repeated, independently seeded runs of a model, each in its own [`@simulation`](@ref) |
 
-SimEngine supports both the *event* view and the *process* view of discrete-event
-simulation, and models can mix the two (see [Examples](examples.md)). Continuous and
-hybrid simulation are not supported yet.
+Of the three approaches, SimEngine supports two, and models can mix them:
+
+| Approach | In SimEngine | Bank example |
+|:---------|:-------------|:-------------|
+| Event-based | [`@event`](@ref) defines the event classes; each event schedules the events that follow it | [Event-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Event-Based-Bank-Model.jl) |
+| Process-based | [`@process`](@ref) defines the customer's life cycle, and a [`Resource`](@ref) models the tellers | [Process-Based-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Process-Based-Bank-Model.jl) |
+| Both | Events for the arrivals, processes for the customers | [Mixed-Bank-Model.jl](https://github.com/mdouglaswilliams/SimEngine.jl/blob/main/examples/Mixed-Bank-Model.jl) |
+| Activity-based | Not supported yet | |
+
+Continuous and hybrid simulation are not supported yet either.
+
+### The bank example in SimEngine
+
+Here is the observation above as a process-based model. Time 0 is 9:01, and each
+customer arrives and is served for the minutes the time line shows. The two tellers are
+a [`Resource`](@ref), which keeps the queue and its statistics:
+
+```@example background
+using SimEngine
+
+arrival = [0, 1, 3, 4, 6, 7, 9]      # minutes after 9:01
+service = [6, 4, 5, 8, 3, 1, 2]      # minutes with a teller
+
+@process bank_customer(i, tellers) begin
+    @with_resource tellers begin     # wait in the queue for a teller
+        work(service[i])             # then be served
+    end
+end
+
+tellers = Resource(2, "tellers")
+@simulation begin
+    for i in eachindex(arrival)
+        @schedule at arrival[i] bank_customer(i, tellers)
+    end
+    start_simulation()
+end
+
+println("Observation period:   ", tellers.queue_length.stats.n, " minutes")
+println("Average queue length: ", round(tellers.queue_length.stats.mean, digits = 2))
+println("Average wait:         ", round(tellers.wait.stats.mean, digits = 2), " minutes")
+println("Teller utilization:   ",
+        round(100 * tellers.allocated.stats.mean / 2, digits = 1), "%")
+nothing # hide
+```
+
+These are the numbers worked out by hand above. The bank examples run the same model
+with random arrival and service times for 100 customers.
