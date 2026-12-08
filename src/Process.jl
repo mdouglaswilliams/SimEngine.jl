@@ -47,7 +47,9 @@ Represents a process in a simulation.
 - `:created`: the process has been created but is not yet running
 - `:active`: the process is running
 - `:working`: the process is working or waiting
-- `:delayed`: the process is delayed (waiting for some resource)
+- `:delayed`: the process is delayed (waiting for a resource, or for a
+      process to accept a message it sent with `SimEngine.@send`)
+- `:accepting`: the process is waiting in `SimEngine.@accept` for a message
 - `:interrupted`: the process has been interrupted by another process
 - `:suspended`: the process has suspended itself
 - `:terminated`: the process has terminated
