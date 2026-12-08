@@ -44,7 +44,9 @@ Represents a process in a simulation.
       instant.
 
 A process made by a [`@process`](@ref) function builds its name only when
-`name` is read, as an event does (see [`Event`](@ref)).
+`name` is read, as an event does (see [`Event`](@ref)). `queue`, `acceptors`
+and `storage` are created when they are first read, so a process that doesn't
+use messages or the process store doesn't allocate them.
 
 # States
 - `:created`: the process has been created but is not yet running
@@ -62,27 +64,46 @@ mutable struct Process <: ActiveElement
     state::Symbol
     task::Task
     notice::Notice
-    queue::Array{AbstractMessage, 1}
-    acceptors::Array{Acceptor, 1}
+    # queue, acceptors and storage are nothing until first read; see below
+    queue::Union{Array{AbstractMessage, 1}, Nothing}
+    acceptors::Union{Array{Acceptor, 1}, Nothing}
     response::Any
-    storage::IdDict{Symbol, Any}
+    storage::Union{IdDict{Symbol, Any}, Nothing}
     scheduled_in::Any               # a Simulation (defined later) or nothing
     function Process(form::Union{String, CallName}, task::Task)
         x = new(form,
                 :created,
                 task)
         x.notice = Notice(0.0, x)
-        x.queue = Array{AbstractMessage, 1}(undef, 0)
-        x.acceptors = Array{Acceptor, 1}(undef, 0)
+        x.queue = nothing
+        x.acceptors = nothing
         x.response = nothing
-        x.storage = IdDict{Symbol, Any}()
+        x.storage = nothing
         x.scheduled_in = nothing
         return x
     end
 end
 
-Base.getproperty(process::Process, field::Symbol) =
-    field === :name ? string(getfield(process, :name)) : getfield(process, field)
+# `name` is always read as a String (see CallName), and `queue`, `acceptors`
+# and `storage` are created on first read, so most processes never allocate them
+@inline function Base.getproperty(process::Process, field::Symbol)
+    if field === :name
+        return string(getfield(process, :name))
+    elseif field === :queue
+        queue = getfield(process, :queue)
+        return isnothing(queue) ? setfield!(process, :queue, AbstractMessage[]) : queue
+    elseif field === :acceptors
+        acceptors = getfield(process, :acceptors)
+        return isnothing(acceptors) ? setfield!(process, :acceptors, Acceptor[]) :
+                                      acceptors
+    elseif field === :storage
+        storage = getfield(process, :storage)
+        return isnothing(storage) ?
+            setfield!(process, :storage, IdDict{Symbol, Any}()) : storage
+    else
+        return getfield(process, field)
+    end
+end
 
 "Return the value of the property key for the specified process."
 process_store(process::Process, key::Symbol) = process.storage[key]

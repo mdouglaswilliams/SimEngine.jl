@@ -826,6 +826,53 @@ end
         @test RUN[end] == "30.0: c ends"
     end
 
+    @testset "a resource used in two simulations records both runs' waits" begin
+        # The unit is taken in the first run and never released. In the first
+        # run the shopper queues and is still waiting at 5. In the second, the
+        # holder and the shopper both queue, and are still waiting at 3
+        r = Resource(1)
+        sims = map((5.0, 3.0)) do stop
+            @simulation begin
+                @schedule at 0.0 holder(r)
+                @schedule at 0.0 shopper(r, "x", 1.0)
+                @schedule at stop ping(stop)
+                start_simulation()
+                SimEngine.current_simulation()
+            end
+        end
+        @test all(sim -> r in sim.resources, sims)
+        @test r.registered_in === sims[2]
+        @test r.wait.history.data == [0.0, 5.0, 3.0, 3.0]
+    end
+
+    @testset "Resource can skip its histories" begin
+        r = Resource(1, "solo"; history = false)
+        @simulation begin
+            for name in ("a", "b")
+                @schedule at 0.0 shopper(r, name, 2.0)
+            end
+            start_simulation()
+        end
+        @test (r.allocated.history, r.queue_length.history, r.wait.history) ==
+              (nothing, nothing, nothing)
+        @test r.allocated.stats.mean == 1.0          # statistics are still kept
+        @test (r.wait.stats.n, r.wait.stats.mean) == (2, 1.0)
+        @test_throws ArgumentError plot_history(r.wait)
+        u = Resource(; history = false)
+        @test (u.name, u.allocated.history) == ("resource", nothing)
+        @test Resource(2).allocated.history isa SimEngine.History  # the default
+    end
+
+    @testset "a process allocates its queue and store only when used" begin
+        p = idle()
+        @test (getfield(p, :queue), getfield(p, :acceptors),
+               getfield(p, :storage)) == (nothing, nothing, nothing)
+        SimEngine.process_store!(p, :k, 1)
+        @test SimEngine.process_store(p, :k) == 1
+        @test p.queue isa Vector && isempty(p.queue)   # created when read
+        @test p.queue === p.queue
+    end
+
     @testset "interrupt takes a process out of a resource's queue" begin
         # a holds the unit from 0 to 10. b queues at 0, is interrupted at 2
         # and resumed at 4, which puts it back in the queue: it is served at

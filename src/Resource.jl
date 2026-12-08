@@ -43,8 +43,8 @@ function _record_wait!(resource, queued::Allocation)
 end
 
 """
-    Resource(units::Int, name = "resource")
-    Resource(name = "resource")
+    Resource(units::Int, name = "resource"; history = true)
+    Resource(name = "resource"; history = true)
 
 A resource with a fixed number of units, such as tellers in a bank, that
 processes take one at a time with [`request`](@ref) or
@@ -63,6 +63,10 @@ keeps its statistics in [`Variable`](@ref)s:
   so far recorded then, so long waits aren't left out.
 
 An unlimited resource keeps statistics and a history for `allocated` only.
+
+The histories keep every change of value, for [`plot_history`](@ref), so they
+grow for as long as the simulation runs. Pass `history = false` to keep the
+statistics only, which saves memory in long runs.
 """
 mutable struct Resource
     name::String
@@ -72,26 +76,30 @@ mutable struct Resource
     queue_length::Variable{Int64}
     queue::Array{Allocation,1}
     wait::Variable{Float64}
-    function Resource(units::Int64, name::String = "resource")
+    registered_in::Any      # the last Simulation whose `resources` it joined
+    function Resource(units::Int64, name::String = "resource";
+                      history::Bool = true)
         units >= 1 ||
             throw(ArgumentError("a resource needs at least 1 unit, got $units; " *
                                 "use Resource(name) for an unlimited one"))
         new(name,
             units,
             Variable{Int64}(units),
-            Variable{Int64}(0, history=true),
-            Variable{Int64}(0, history=true),
+            Variable{Int64}(0, history=history),
+            Variable{Int64}(0, history=history),
             Array{Allocation,1}(undef, 0),
-            Variable{Float64}(data=:tally, history=true))
+            Variable{Float64}(data=:tally, history=history),
+            nothing)
     end
-    function Resource(name::String = "resource")
+    function Resource(name::String = "resource"; history::Bool = true)
         new(name,
             typemax(Int64),
             Variable{Int64}(typemax(Int64), data=:none),
-            Variable{Int64}(0, history=true),
+            Variable{Int64}(0, history=history),
             Variable{Int64}(0, data=:none),
             Array{Allocation,1}(undef, 0),
-            Variable{Float64}(data=:none))
+            Variable{Float64}(data=:none),
+            nothing)
     end
 end
 
@@ -152,7 +160,7 @@ function request(resource::Resource)
         process_state!(process, :delayed)
         push!(resource.queue, queued)
         increment!(resource.queue_length, 1)
-        push!(sim.resources, resource)       # so the run can find it at the end
+        _register!(sim, resource)            # so the run can find it at the end
         yieldto(sim.control_task)
         queued.granted && return nothing     # release handed it a unit
         # Interrupted while waiting, then resumed: take a free unit, or wait
@@ -163,6 +171,21 @@ function request(resource::Resource)
             return nothing
         end
     end
+end
+
+"""
+    _register!(sim::Simulation, resource::Resource)
+
+Add `resource` to `sim.resources`, the resources that have had processes
+queued, unless it is already there.
+"""
+function _register!(sim::Simulation, resource::Resource)
+    # Usually it is already in the current simulation's set: skip the hashing
+    if resource.registered_in !== sim
+        push!(sim.resources, resource)
+        resource.registered_in = sim
+    end
+    return nothing
 end
 
 """
