@@ -14,10 +14,32 @@
 # This is a simple resource implementation that only allows unit allocations
 # and deallocations.
 
-"A (unit) allocation of the resource to a process."
-struct Allocation
+"""
+A process's request for a unit of a resource, while it waits in the queue.
+
+# Fields
+- `time::Float64`: when the process first asked
+- `process::Process`: the process waiting
+- `granted::Bool`: true once [`release`](@ref) has handed it a unit
+- `recorded::Bool`: true once its wait is in the resource's `wait` variable
+"""
+mutable struct Allocation
     time::Float64
     process::Process
+    granted::Bool
+    recorded::Bool
+end
+
+Allocation(time::Float64, process::Process) =
+    Allocation(time, process, false, false)
+
+"Record the wait of a queued request in `resource.wait`, once."
+function _record_wait!(resource, queued::Allocation)
+    if !queued.recorded
+        resource.wait.value = current_time() - queued.time
+        queued.recorded = true
+    end
+    return nothing
 end
 
 """
@@ -36,7 +58,9 @@ keeps its statistics in [`Variable`](@ref)s:
 - `available`: the units free, weighted by time;
 - `allocated`: the units in use, weighted by time, with a history;
 - `queue_length`: the processes waiting, weighted by time, with a history;
-- `wait`: one waiting time per request, with a history.
+- `wait`: one waiting time per request, with a history. A process still
+  waiting when [`start_simulation`](@ref) returns has the time it has waited
+  so far recorded then, so long waits aren't left out.
 
 An unlimited resource keeps statistics and a history for `allocated` only.
 """
@@ -109,6 +133,9 @@ Take a unit of the resource for the current process. If no unit is free, the
 process waits in the resource's queue until [`release`](@ref) hands it one.
 Each request records its waiting time, which may be zero, in `resource.wait`.
 Call it from a process only.
+
+A waiting process can be taken out of the queue with [`interrupt`](@ref);
+when it is resumed, it asks again.
 """
 function request(resource::Resource)
     process = current_process()
@@ -117,12 +144,56 @@ function request(resource::Resource)
     if resource.available.value > 0
         allocate(resource, process)
         resource.wait.value = 0.0
-    else
-        process_state!(current_simulation.notice.element, :delayed)
-        push!(resource.queue, Allocation(current_time(), process))
-        increment!(resource.queue_length, 1)
-        yieldto(current_simulation.control_task)
+        return nothing
     end
+    sim = _sim()
+    queued = Allocation(current_time(), process)
+    while true
+        process_state!(process, :delayed)
+        push!(resource.queue, queued)
+        increment!(resource.queue_length, 1)
+        push!(sim.resources, resource)       # so the run can find it at the end
+        yieldto(sim.control_task)
+        queued.granted && return nothing     # release handed it a unit
+        # Interrupted while waiting, then resumed: take a free unit, or wait
+        # again at the back of the queue
+        if resource.available.value > 0
+            allocate(resource, process)
+            _record_wait!(resource, queued)
+            return nothing
+        end
+    end
+end
+
+"""
+    _leave_queue!(sim::Simulation, process::Process)
+
+Take `process` out of the queue of whichever of `sim`'s resources it is waiting
+for, for [`interrupt`](@ref). Return `true` if it was found.
+"""
+function _leave_queue!(sim::Simulation, process::Process)
+    for resource in sim.resources
+        ndx = findfirst(queued -> queued.process === process, resource.queue)
+        if !isnothing(ndx)
+            deleteat!(resource.queue, ndx)
+            decrement!(resource.queue_length, 1)
+            return true
+        end
+    end
+    return false
+end
+
+"""
+    _record_pending_waits!(sim::Simulation)
+
+At the end of a run, record in each resource's `wait` the time waited so far
+by the processes still in its queue, so the statistics include them.
+"""
+function _record_pending_waits!(sim::Simulation)
+    for resource in sim.resources
+        foreach(queued -> _record_wait!(resource, queued), resource.queue)
+    end
+    return nothing
 end
 
 """
@@ -141,8 +212,10 @@ function release(resource::Resource)
     deallocate(resource, isnothing(notice) ? nothing : notice.element)
     if length(resource.queue) > 0
         queued = popfirst!(resource.queue)
-        # Record every wait, including zero waits, as request does
-        resource.wait.value = current_time() - queued.time
+        # Record every wait, including zero waits, as request does (unless the
+        # end of an earlier run recorded it already)
+        _record_wait!(resource, queued)
+        queued.granted = true
         decrement!(resource.queue_length, 1)
         allocate(resource, queued.process)
         @schedule now queued.process

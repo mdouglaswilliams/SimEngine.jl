@@ -140,7 +140,8 @@ end
 You can also stop and restart a process from outside it:
 
 - `notice = interrupt(p)` takes a working process `p` off the clock. It returns
-  a notice whose `time` is the time `p` still had left to work.
+  a notice whose `time` is the time `p` still had left to work. A process
+  waiting for a resource is taken out of the queue instead.
 - `resume(p, notice)` puts it back, to finish `notice.time` from now. You can
   change `notice.time` first, for example when the process speeds up.
 - Inside a process, `suspend()` waits until something else schedules the
@@ -228,7 +229,8 @@ Mean queue length: 0.7471876611819556
 Each resource keeps statistics in four variables:
 
 - `available`, `allocated` and `queue_length` are weighted by time;
-- `wait` records one waiting time for each request.
+- `wait` records one waiting time for each request. A process still queued
+  when the run ends has the time it has waited so far recorded then.
 
 ## Statistics
 

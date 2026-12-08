@@ -83,6 +83,9 @@ Display a plot of a history, and save it to `file` if one is given. An
 accumulated history is drawn as a step plot of value against time; a tallied
 history as a histogram (a bar per value for integer data).
 
+Throws an `ArgumentError` for a variable that keeps no history (create it with
+`history = true`) and for a tallied history with no values yet.
+
 Plotting needs Plots.jl: run `using Plots` alongside `using SimEngine`, which
 loads SimEngine's plotting extension (ext/SimEnginePlotsExt.jl).
 """

@@ -1,7 +1,7 @@
 name = "SimEngine"
 uuid = "9681f46a-d817-493a-985d-eacc0f5ae092"
 version = "0.1.0"
-authors = ["Doug"]
+authors = ["M. Douglas Williams and other contributors"]
 
 [deps]
 MacroTools = "1914dd2f-81c6-5fcd-8719-6d5c9610ff09"

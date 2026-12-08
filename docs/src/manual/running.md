@@ -35,6 +35,12 @@ error is rethrown as a `TaskFailedException` that wraps it.
 nothing is left or the simulation is stopped. It can be called again in the
 same simulation, after scheduling more, to carry on from where the clock is.
 
+An error in an event or a process stops the run and is rethrown; an error in
+a process comes as a [`SimEngine.ProcessError`](@ref SimEngine.ProcessError) that names
+the process (see [Errors in a process](processes.md#Errors-in-a-process)).
+Calling `current_time` and the like outside a simulation throws an error that
+says so.
+
 ## Stopping a simulation
 
 [`stop_simulation`](@ref)`(status)` stops the simulation at once, from an event

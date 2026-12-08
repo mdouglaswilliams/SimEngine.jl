@@ -128,6 +128,15 @@ end
     SimEngine.release(r)
     note("freed by event")
 end
+@event snatch(p, out) begin             # interrupt p, keeping its notice
+    out[] = SimEngine.interrupt(p)
+    note("snatched")
+end
+@process crasher() begin
+    work(2.0)
+    note("crashing")
+    error("boom")
+end
 @process overrelease(r, out) begin
     out[] = try
         SimEngine.release(r)
@@ -258,26 +267,26 @@ end
     end
 
     @testset "@simulation runs the body in a new simulation" begin
-        @test SimEngine.current_simulation === nothing
+        @test SimEngine.current_simulation() === nothing
         sim, task, t = @simulation begin
-            (SimEngine.current_simulation, current_task(),
+            (SimEngine.current_simulation(), current_task(),
              SimEngine.current_time())
         end
         @test sim isa Simulation
         @test sim.control_task === task     # control task is the body's task
         @test t == 0.0
-        @test SimEngine.current_simulation === nothing  # restored afterwards
+        @test SimEngine.current_simulation() === nothing  # restored afterwards
     end
 
     @testset "@simulation sim uses the given simulation" begin
         mysim = Simulation()
         sim, task = @simulation mysim begin
-            (SimEngine.current_simulation, current_task())
+            (SimEngine.current_simulation(), current_task())
         end
         @test sim === mysim
         @test mysim.control_task === task   # set when the run starts
         @test task !== current_task()
-        @test SimEngine.current_simulation === nothing
+        @test SimEngine.current_simulation() === nothing
         # The simulation expression is evaluated in the caller's scope
         @test (@simulation Simulation() begin 42 end) == 42
     end
@@ -287,13 +296,13 @@ end
         inner = Simulation()
         seen = @simulation outer begin
             during = @simulation inner begin
-                SimEngine.current_simulation
+                SimEngine.current_simulation()
             end
-            (during, SimEngine.current_simulation)
+            (during, SimEngine.current_simulation())
         end
         @test seen[1] === inner
         @test seen[2] === outer             # outer restored after inner
-        @test SimEngine.current_simulation === nothing
+        @test SimEngine.current_simulation() === nothing
     end
 
     @testset "@simulation rethrows errors and still restores" begin
@@ -307,7 +316,7 @@ end
         end
         @test err isa TaskFailedException
         @test err.task.exception == ErrorException("boom")
-        @test SimEngine.current_simulation === nothing
+        @test SimEngine.current_simulation() === nothing
     end
 
     @testset "process tracing uses @printf" begin
@@ -422,7 +431,7 @@ end
         list = @simulation begin
             @schedule now make()
             @schedule immediate make()
-            copy(SimEngine.current_simulation.now_event_list)
+            copy(SimEngine.current_simulation().now_event_list)
         end
         @test count[] == 2
         @test length(list) == 2
@@ -488,7 +497,7 @@ end
         listed = @simulation begin
             j = longjob()
             @schedule at 0.0 j
-            on_list = j.scheduled_in === SimEngine.current_simulation
+            on_list = j.scheduled_in === SimEngine.current_simulation()
             elsewhere = @simulation begin                  # a nested simulation
                 attempt(() -> @schedule at 0.0 j) === nothing
             end
@@ -503,7 +512,7 @@ end
                 q = idle()
                 @schedule at 0.0 q
                 start_simulation()
-                push!(SimEngine.current_simulation.now_event_list, q.notice)
+                push!(SimEngine.current_simulation().now_event_list, q.notice)
                 start_simulation()
             end
             nothing
@@ -534,7 +543,7 @@ end
         own_list = @simulation begin        # the current simulation is at 0
             SimEngine.schedule_now(other, n1)
             SimEngine.schedule_immediate(other, n2)
-            copy(SimEngine.current_simulation.now_event_list)
+            copy(SimEngine.current_simulation().now_event_list)
         end
         @test n1.time == 7.0
         @test n2.time == 7.0
@@ -665,6 +674,114 @@ end
         end
         @test r.wait.stats.n == 2
         @test r.wait.stats.mean == 0.0
+    end
+
+    @testset "Resource records the waits of processes still queued at the end" begin
+        # One unit; a, b and c arrive at 0 and each hold it for 10. The run
+        # stops at 15: a waited 0, b 10, and c, still queued, 15 so far
+        empty!(RUN)
+        r = Resource(1)
+        waits = @simulation begin
+            for name in ("a", "b", "c")
+                @schedule at 0.0 shopper(r, name, 10.0)
+            end
+            @schedule at 15.0 halt(nothing)
+            start_simulation()
+            first_run = (r.wait.stats.n, r.wait.stats.mean, r.queue_length.value)
+            start_simulation()                  # c is served at 20 on restart
+            (first_run, (r.wait.stats.n, r.wait.stats.mean))
+        end
+        @test waits[1][1] == 3 && waits[1][2] ≈ 25 / 3 && waits[1][3] == 1
+        @test waits[2][1] == 3 && waits[2][2] ≈ 25 / 3  # c's wait isn't counted twice
+        @test RUN[end] == "30.0: c ends"
+    end
+
+    @testset "interrupt takes a process out of a resource's queue" begin
+        # a holds the unit from 0 to 10. b queues at 0, is interrupted at 2
+        # and resumed at 4, which puts it back in the queue: it is served at
+        # 10, and its wait counts from its first request
+        empty!(RUN)
+        r = Resource(1)
+        out = Ref{Any}(nothing)
+        b_state, qlen = @simulation begin
+            @schedule at 0.0 shopper(r, "a", 10.0)
+            b = shopper(r, "b", 2.0)
+            @schedule at 0.0 b
+            @schedule at 2.0 snatch(b, out)
+            @schedule at 3.0 Event("look", () -> (out[] = (out[], b.state,
+                                                          r.queue_length.value)))
+            @schedule at 4.0 Event("back", () -> SimEngine.resume(b, out[][1]))
+            start_simulation()
+            out[][2:3]
+        end
+        @test (b_state, qlen) == (:interrupted, 0)
+        @test RUN == ["0.0: a starts", "2.0: snatched", "10.0: a ends",
+                      "10.0: b starts", "12.0: b ends"]
+        @test (r.wait.stats.n, r.wait.stats.mean) == (2, 5.0)     # 0 and 10
+        @test r.queue_length.stats.mean ≈ 8 / 12    # queued for [0, 2), [4, 10)
+
+        # A process interrupted and never resumed has left: its wait isn't
+        # recorded, at the end of the run or otherwise
+        r = Resource(1)
+        @simulation begin
+            @schedule at 0.0 shopper(r, "a", 5.0)
+            c = shopper(r, "c", 1.0)
+            @schedule at 0.0 c
+            @schedule at 1.0 snatch(c, Ref{Any}(nothing))
+            start_simulation()
+        end
+        @test (r.wait.stats.n, r.queue_length.value, length(r.queue)) == (1, 0, 0)
+    end
+
+    @testset "resume needs the process's own notice" begin
+        err = @simulation begin
+            try
+                SimEngine.resume(sleeper(), Notice(0.0, sleeper()))
+            catch e
+                e
+            end
+        end
+        @test err isa ArgumentError
+        @test occursin("can't resume it", err.msg)
+    end
+
+    @testset "an error in a process stops the run and names the process" begin
+        empty!(RUN)
+        out = mktemp() do path, io
+            err = redirect_stdout(io) do
+                try
+                    @simulation begin
+                        @schedule at 0.0 crasher()
+                        @schedule at 5.0 ping(1)
+                        start_simulation()
+                    end
+                    nothing
+                catch e
+                    e
+                end
+            end
+            close(io)
+            (err, read(path, String))
+        end
+        err, printed = out
+        @test printed == ""                     # reported, not printed
+        @test err isa TaskFailedException
+        pe = err.task.exception
+        @test pe isa SimEngine.ProcessError
+        @test (pe.process.name, pe.time) == ("crasher()", 2.0)
+        @test pe.exception == ErrorException("boom")
+        @test pe.process.state === :terminated
+        @test startswith(sprint(showerror, pe),
+                         "ProcessError: process crasher() failed at time 2.0:\nboom")
+        @test RUN == ["2.0: crashing"]          # the run stopped: no ping
+    end
+
+    @testset "outside a simulation, the error says so" begin
+        @test SimEngine.current_simulation() === nothing
+        err = try current_time() catch e; e end
+        @test err == ErrorException("no simulation is running: run this " *
+                                    "within @simulation")
+        @test isconst(SimEngine, :CURRENT_SIMULATION)
     end
 
     @testset "Resource refuses to release more than allocated" begin
@@ -801,7 +918,10 @@ end
         end
         @test err isa ErrorException
         @test occursin("using Plots", err.msg)
-        @test plot_history(Variable(1.0)) === nothing    # no history: no-op
+        # A variable with no history says so, with or without Plots
+        err = try plot_history(Variable(1.0)) catch e; e end
+        @test err isa ArgumentError
+        @test occursin("history = true", err.msg)
     end
 end
 
@@ -833,5 +953,13 @@ using Plots
         file = joinpath(dir, "tallied-reals.png")
         @test plot_history(reals; file = file) === nothing
         @test isfile(file)
+
+        # Tallies with no values yet explain the problem
+        for T in (Int, Float64)
+            empty = Variable{T}(; data = :tally, history = true)
+            err = try plot_history(empty) catch e; e end
+            @test err isa ArgumentError
+            @test occursin("no values to plot", err.msg)
+        end
     end
 end

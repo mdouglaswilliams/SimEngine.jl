@@ -100,6 +100,11 @@ end
 The [harbor example](../examples.md) uses this to model ships sharing cranes:
 a second ship arriving doubles the time the first has left.
 
+A process waiting for a [resource](resources.md) can be interrupted too. It is
+taken out of the resource's queue, and the notice's `time` is 0. Resumed, it
+asks for the resource again, at the back of the queue. A process that is never
+resumed has simply left, like a customer who gives up waiting.
+
 ## Suspending
 
 [`suspend`](@ref) stops a process until something else schedules it again, for
@@ -126,5 +131,30 @@ end
 
 ## Errors in a process
 
-If a process throws an error, the error and its backtrace are printed, the
-process ends, and the simulation carries on without it.
+If an error escapes a process, the process ends and the simulation stops.
+[`start_simulation`](@ref) throws a [`SimEngine.ProcessError`](@ref SimEngine.ProcessError)
+that names the process and the time, and wraps the original error and its
+backtrace:
+
+```@example processes
+@process faulty() begin
+    work(2.0)
+    error("out of stock")
+end
+
+try
+    @simulation begin
+        @schedule at 0.0 faulty()
+        start_simulation()
+    end
+catch err
+    e = err.task.exception      # @simulation wraps it in a TaskFailedException
+    println(typeof(e), ": ", e.process.name, " failed at ", e.time)
+    println("  ", e.exception)
+end
+nothing # hide
+```
+
+Its `process`, `time` and `exception` fields are the process, the time and
+the original error; printed in full, it shows the original backtrace too. To
+let a model carry on after an error, catch it inside the process.

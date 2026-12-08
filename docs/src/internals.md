@@ -7,12 +7,13 @@ change without notice.
 CurrentModule = SimEngine
 ```
 
-## Stopping
+## Stopping and errors
 
 ```@docs
 succeed
 fail
 StopSimulation
+ProcessError
 ```
 
 ## Processes
@@ -48,4 +49,5 @@ remove!
 ```@docs
 Notice
 simulation
+current_simulation
 ```

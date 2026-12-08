@@ -48,6 +48,11 @@ Each resource keeps statistics in four [variables](statistics.md):
 | `queue_length` | the processes waiting, weighted by time, with a history |
 | `wait` | one waiting time per request, with a history |
 
+A wait is recorded when the process gets its unit. A process still in the
+queue when [`start_simulation`](@ref) returns, for example when the run is
+stopped at a time limit, has the time it has waited so far recorded then, so
+the longest waits aren't left out.
+
 Here is a bank with two tellers and 100 customers. Service takes between 2 and
 10 time units, and customers arrive on average every 4:
 

@@ -33,6 +33,11 @@ simulation.
 - `monitors::Array{Function, 1}`: functions called as the simulation runs
 - `status::Union{Nothing, Bool}`: the status of the last stop (see
       [`stop_simulation`](@ref)), or nothing
+- `error::Any`: the [`ProcessError`](@ref) of a process that failed during
+      the run, or nothing; [`start_simulation`](@ref) throws it
+- `resources::Base.IdSet{Any}`: the resources that have had processes queued
+      in this simulation, so the run can find them at its end and
+      [`interrupt`](@ref) can find a queued process
 
 You should generally use [`@simulation`](@ref) to create and run a new
 simulation.
@@ -48,6 +53,8 @@ mutable struct Simulation
     control_task::Task
     monitors::Array{Function, 1}
     status::Union{Nothing, Bool}
+    error::Any
+    resources::Base.IdSet{Any}       # Resource is defined later
     Simulation() = new(false,                        # running
                        false,                        # trace
                        0.0,                          # time
@@ -57,16 +64,37 @@ mutable struct Simulation
                        Array{Notice, 1}(undef, 0),   # future_event_list
                        current_task(),               # control_task
                        Array{Function, 1}(undef, 0), # monitors
-                       nothing)                      # status
+                       nothing,                      # status
+                       nothing,                      # error
+                       Base.IdSet{Any}())            # resources
 end
 
-# The current simulation is a global variable designating the currently active
-# simulation. Unfortunately, there is no way (currently) to associate a type
-# with a global variable but we would like to have:
-# current_simulation::Union{Simulation, Nothing} = nothing
+# The current simulation is kept in a constant, typed Ref rather than a plain
+# global, so code that reads it compiles to fast, type-stable code.
+const CURRENT_SIMULATION = Ref{Union{Simulation, Nothing}}(nothing)
 
-"The current active simulation."
-current_simulation = nothing
+"""
+    SimEngine.current_simulation()
+
+Return the current simulation: the one whose [`@simulation`](@ref) body is
+running, or `nothing` outside one.
+"""
+current_simulation() = CURRENT_SIMULATION[]
+
+"""
+    _sim()
+
+Return the current simulation, or throw an error explaining that there isn't
+one. Used internally wherever a simulation is required.
+"""
+@inline function _sim()
+    sim = CURRENT_SIMULATION[]
+    sim === nothing && _no_simulation()
+    return sim
+end
+
+@noinline _no_simulation() =
+    error("no simulation is running: run this within @simulation")
 
 # Shortcut functions to fields in the current simulation
 
@@ -76,7 +104,7 @@ current_simulation = nothing
 Return `true` if the current simulation is tracing. See
 [`current_trace!`](@ref).
 """
-current_trace() = current_simulation.trace
+current_trace() = _sim().trace
 
 """
     current_trace!(trace::Bool)
@@ -84,7 +112,7 @@ current_trace() = current_simulation.trace
 Turn tracing of the current simulation on or off. While it is on, each event
 and each change in a process's state is printed with the time.
 """
-current_trace!(trace::Bool) = current_simulation.trace = trace
+current_trace!(trace::Bool) = _sim().trace = trace
 
 """
     current_time()
@@ -93,13 +121,13 @@ Return the current simulation's clock: the time of the event or process that
 is running, or, after [`start_simulation`](@ref) returns, the time the run
 ended.
 """
-current_time() = current_simulation.time
+current_time() = _sim().time
 
 "Returns the notice field of the current simulation."
-current_notice() = current_simulation.notice
+current_notice() = _sim().notice
 
 "Return the process that is running, or `nothing` in an event."
-current_process() = current_simulation.process
+current_process() = _sim().process
 
 "Return the value of the property key for the current process."
 current_process_store(key::Symbol) = current_process().storage[key]
@@ -110,11 +138,11 @@ function current_process_store!(key::Symbol, value)
 end
 
 "Returns the control_task field of the current simulation."
-control_task() = current_simulation.control_task
+control_task() = _sim().control_task
 
 "Make `sim` the current simulation."
 function _set_current_simulation!(sim::Union{Simulation, Nothing})
-    global current_simulation = sim
+    CURRENT_SIMULATION[] = sim
     return sim
 end
 
@@ -134,7 +162,7 @@ error and its backtrace.
 """
 function simulation(f::Function, sim::Simulation = Simulation())
     task = @async begin
-        old_simulation = current_simulation
+        old_simulation = current_simulation()
         _set_current_simulation!(sim)
         sim.control_task = current_task()
         try
